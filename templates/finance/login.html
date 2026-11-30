@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Giriş Yap | FinansTakip</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" rel="stylesheet">
+    <style>
+        * { font-family: 'Plus Jakarta Sans', sans-serif; }
+        body {
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1.5rem;
+        }
+        .auth-card {
+            background: #ffffff;
+            border-radius: 20px;
+            max-width: 450px;
+            width: 100%;
+            padding: 2.25rem;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+        }
+    </style>
+</head>
+<body>
+    <div class="auth-card">
+        <div class="text-center mb-4">
+            <a href="{% url 'landing' %}" class="text-decoration-none d-inline-flex align-items-center gap-2 mb-2">
+                <div class="rounded-3 d-flex align-items-center justify-content-center" style="width:42px;height:42px;background:linear-gradient(135deg,#2563eb,#10b981);">
+                    <i class="fa-solid fa-chart-pie text-white"></i>
+                </div>
+                <span class="fw-bold fs-4 text-dark">FinansTakip</span>
+            </a>
+            <h5 class="fw-bold mt-2 mb-1">Hesabınıza Giriş Yapın</h5>
+            <p class="text-muted small mb-0">Kişisel finans ve harcama takip panelinize erişin</p>
+        </div>
+
+        {% if messages %}
+            {% for message in messages %}
+                <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %} small py-2">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        {% endif %}
+
+        <!-- One-Click Demo Login Banner -->
+        <div class="p-3 rounded-3 mb-4" style="background:#eff6ff;border:1px dashed #3b82f6;">
+            <div class="d-flex align-items-center justify-content-between">
+                <div>
+                    <div class="fw-bold text-primary small"><i class="fa-solid fa-bolt me-1"></i> Hızlı Demo Girişi</div>
+                    <div class="text-muted" style="font-size:0.75rem;">emir@sbtu.edu.tr / demo1234</div>
+                </div>
+                <a href="{% url 'demo_login' %}" class="btn btn-sm btn-primary fw-semibold">
+                    Tek Tıkla Gir
+                </a>
+            </div>
+        </div>
+
+        <form method="post" action="{% url 'login' %}">
+            {% csrf_token %}
+            <div class="mb-3">
+                <label class="form-label fw-semibold small">E-posta Adresi</label>
+                <div class="input-group">
+                    <span class="input-group-text bg-light"><i class="fa-solid fa-envelope text-muted"></i></span>
+                    <input type="email" name="email" class="form-control" placeholder="ornek@sbtu.edu.tr" value="emir@sbtu.edu.tr" required>
+                </div>
+            </div>
+            <div class="mb-4">
+                <label class="form-label fw-semibold small">Şifre</label>
+                <div class="input-group">
+                    <span class="input-group-text bg-light"><i class="fa-solid fa-lock text-muted"></i></span>
+                    <input type="password" name="password" class="form-control" placeholder="••••••••" value="demo1234" required>
+                </div>
+            </div>
+            <button type="submit" class="btn btn-primary w-100 py-2 fw-bold rounded-3 mb-3">
+                <i class="fa-solid fa-right-to-bracket me-1"></i> Giriş Yap
+            </button>
+        </form>
+
+        <div class="text-center small text-muted">
+            Henüz hesabınız yok mu? <a href="{% url 'register' %}" class="fw-bold text-primary text-decoration-none">Hemen Kayıt Olun</a>
+        </div>
+    </div>
+</body>
+</html>

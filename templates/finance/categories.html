@@ -1,0 +1,163 @@
+{% extends 'finance/base.html' %}
+{% load finance_tags %}
+
+{% block title %}Kategoriler | FinansTakip{% endblock %}
+{% block page_title %}Gelir ve Gider Kategorileri (Categories){% endblock %}
+{% block page_subtitle %}Finansal işlemlerinizi düzenli filtrelemek ve bütçelemek için kategorilerinizi özelleştirin{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-end mb-4">
+    <button class="btn btn-primary px-3 py-2 rounded-3" data-bs-toggle="modal" data-bs-target="#newCategoryModal">
+        <i class="fa-solid fa-plus me-1"></i> Yeni Kategori Ekle
+    </button>
+</div>
+
+<div class="row g-4">
+    <!-- Expense Categories -->
+    <div class="col-lg-6">
+        <div class="panel-card h-100">
+            <div class="panel-header">
+                <div>
+                    <h6 class="fw-bold mb-0 text-danger"><i class="fa-solid fa-arrow-trend-down me-2"></i>Gider Kategorileri (Expense)</h6>
+                    <small class="text-muted">{{ expense_cats|length }} aktif gider kategorisi</small>
+                </div>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover mb-0">
+                    <thead class="table-light small text-muted">
+                        <tr>
+                            <th>Kategori Adı</th>
+                            <th class="text-center">İşlem Sayısı</th>
+                            <th class="text-end">Toplam Hacim</th>
+                            <th class="text-end">İşlem</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for cat in expense_cats %}
+                        <tr>
+                            <td>
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="cat-icon-badge" style="width:34px;height:34px;background-color:{{ cat.color }};">
+                                        <i class="fa-solid {{ cat.icon }}"></i>
+                                    </span>
+                                    <span class="fw-semibold">{{ cat.category_name }}</span>
+                                </div>
+                            </td>
+                            <td class="text-center"><span class="badge bg-light text-dark border">{{ cat.tx_count }}</span></td>
+                            <td class="text-end fw-bold text-danger">{{ cat.total_amount|default:0|tr_currency }}</td>
+                            <td class="text-end">
+                                <form method="post" action="{% url 'category_delete' cat.category_id %}" class="d-inline" onsubmit="return confirm('Bu kategoriyi silmek istediğinize emin misiniz?');">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-sm btn-light border text-danger" title="Sil">
+                                        <i class="fa-solid fa-trash"></i>
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Income Categories -->
+    <div class="col-lg-6">
+        <div class="panel-card h-100">
+            <div class="panel-header">
+                <div>
+                    <h6 class="fw-bold mb-0 text-success"><i class="fa-solid fa-arrow-trend-up me-2"></i>Gelir Kategorileri (Income)</h6>
+                    <small class="text-muted">{{ income_cats|length }} aktif gelir kategorisi</small>
+                </div>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover mb-0">
+                    <thead class="table-light small text-muted">
+                        <tr>
+                            <th>Kategori Adı</th>
+                            <th class="text-center">İşlem Sayısı</th>
+                            <th class="text-end">Toplam Hacim</th>
+                            <th class="text-end">İşlem</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for cat in income_cats %}
+                        <tr>
+                            <td>
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="cat-icon-badge" style="width:34px;height:34px;background-color:{{ cat.color }};">
+                                        <i class="fa-solid {{ cat.icon }}"></i>
+                                    </span>
+                                    <span class="fw-semibold">{{ cat.category_name }}</span>
+                                </div>
+                            </td>
+                            <td class="text-center"><span class="badge bg-light text-dark border">{{ cat.tx_count }}</span></td>
+                            <td class="text-end fw-bold text-success">{{ cat.total_amount|default:0|tr_currency }}</td>
+                            <td class="text-end">
+                                <form method="post" action="{% url 'category_delete' cat.category_id %}" class="d-inline" onsubmit="return confirm('Bu kategoriyi silmek istediğinize emin misiniz?');">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-sm btn-light border text-danger" title="Sil">
+                                        <i class="fa-solid fa-trash"></i>
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- New Category Modal -->
+<div class="modal fade" id="newCategoryModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold"><i class="fa-solid fa-tags text-primary me-2"></i>Yeni Kategori Oluştur</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post" action="{% url 'category_create' %}">
+                {% csrf_token %}
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Kategori Adı (CategoryName)</label>
+                        <input type="text" name="category_name" class="form-control" placeholder="Örn: Spor & Üyelik, Burs Geliri..." required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Kategori Türü (Type)</label>
+                        <select name="type" class="form-select">
+                            <option value="Expense">Gider (Expense)</option>
+                            <option value="Income">Gelir (Income)</option>
+                        </select>
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">İkon</label>
+                            <select name="icon" class="form-select">
+                                <option value="fa-tag">Etiket</option>
+                                <option value="fa-basket-shopping">Alışveriş Sepeti</option>
+                                <option value="fa-mug-hot">Kafe & İçecek</option>
+                                <option value="fa-car">Araç & Ulaşım</option>
+                                <option value="fa-house">Konut & Kira</option>
+                                <option value="fa-laptop-code">Teknoloji & Yazılım</option>
+                                <option value="fa-heart-pulse">Sağlık & Spor</option>
+                                <option value="fa-plane">Seyahat & Tatil</option>
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Renk</label>
+                            <input type="color" name="color" class="form-control form-control-color w-100" value="#6366f1">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">İptal</button>
+                    <button type="submit" class="btn btn-primary px-4">Kategoriyi Ekle</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

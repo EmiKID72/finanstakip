@@ -1,0 +1,735 @@
+{% load finance_tags %}
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}FinansTakip | Kişisel Finans ve Harcama Takip Sistemi{% endblock %}</title>
+    <!-- Google Fonts: Plus Jakarta Sans -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Bootstrap 5.3 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- FontAwesome 6 Icons -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" rel="stylesheet">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+    <script>
+        (function() {
+            const savedTheme = localStorage.getItem('finanstakip_theme') || 'light';
+            document.documentElement.setAttribute('data-bs-theme', savedTheme);
+        })();
+    </script>
+    <style>
+        :root {
+            --sidebar-width: 268px;
+            --primary-color: #2563eb;
+            --primary-dark: #1d4ed8;
+            --bg-body: #f1f5f9;
+            --card-bg: #ffffff;
+            --text-main: #0f172a;
+            --text-muted: #64748b;
+            --border-color: #e2e8f0;
+            --subtle-bg: #f8fafc;
+        }
+        [data-bs-theme="dark"] {
+            --bg-body: #0b1120;
+            --card-bg: #1e293b;
+            --text-main: #f1f5f9;
+            --text-muted: #94a3b8;
+            --border-color: #334155;
+            --subtle-bg: #0f172a;
+        }
+        * {
+            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+        }
+        body {
+            background-color: var(--bg-body);
+            color: var(--text-main);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+        /* Sidebar Layout */
+        .app-sidebar {
+            width: var(--sidebar-width);
+            background: linear-gradient(180deg, #0f172a 0%, #1e293b 100%);
+            color: #f8fafc;
+            position: fixed;
+            top: 0;
+            left: 0;
+            bottom: 0;
+            z-index: 1030;
+            display: flex;
+            flex-direction: column;
+            transition: transform 0.25s ease;
+            box-shadow: 4px 0 24px rgba(15, 23, 42, 0.12);
+        }
+        .sidebar-brand {
+            padding: 1.4rem 1.5rem;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            display: flex;
+            align-items: center;
+            gap: 0.85rem;
+            text-decoration: none;
+            color: #ffffff;
+        }
+        .brand-logo {
+            width: 42px;
+            height: 42px;
+            border-radius: 12px;
+            background: linear-gradient(135deg, #3b82f6 0%, #10b981 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.25rem;
+            color: #fff;
+            box-shadow: 0 4px 12px rgba(59, 130, 246, 0.35);
+        }
+        .sidebar-nav {
+            padding: 1.25rem 0.9rem;
+            flex: 1;
+            overflow-y: auto;
+        }
+        .nav-section-title {
+            font-size: 0.7rem;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: #94a3b8;
+            font-weight: 700;
+            padding: 0.5rem 0.85rem;
+            margin-top: 0.5rem;
+        }
+        .sidebar-link {
+            display: flex;
+            align-items: center;
+            gap: 0.85rem;
+            padding: 0.78rem 1rem;
+            color: #cbd5e1;
+            text-decoration: none;
+            border-radius: 10px;
+            font-weight: 600;
+            font-size: 0.92rem;
+            margin-bottom: 0.3rem;
+            transition: all 0.2s ease;
+        }
+        .sidebar-link i {
+            width: 20px;
+            text-align: center;
+            font-size: 1.05rem;
+        }
+        .sidebar-link:hover {
+            background: rgba(255, 255, 255, 0.08);
+            color: #ffffff;
+            transform: translateX(3px);
+        }
+        .sidebar-link.active {
+            background: linear-gradient(135deg, #2563eb 0%, #3b82f6 100%);
+            color: #ffffff;
+            box-shadow: 0 4px 14px rgba(37, 99, 235, 0.4);
+        }
+        .sidebar-footer {
+            padding: 1rem 1.15rem;
+            border-top: 1px solid rgba(255, 255, 255, 0.08);
+            background: rgba(15, 23, 42, 0.45);
+        }
+        .user-avatar {
+            width: 38px;
+            height: 38px;
+            border-radius: 10px;
+            background: linear-gradient(135deg, #6366f1, #2563eb);
+            color: #fff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            font-size: 0.9rem;
+        }
+        /* Main Content */
+        .app-main {
+            margin-left: var(--sidebar-width);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        .app-topbar {
+            background: var(--card-bg);
+            border-bottom: 1px solid var(--border-color);
+            padding: 0.9rem 2rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            position: sticky;
+            top: 0;
+            z-index: 1020;
+        }
+        .app-content {
+            padding: 1.85rem 2rem;
+            flex: 1;
+        }
+        /* Cards & UI Elements */
+        .stat-card {
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 1.35rem 1.4rem;
+            box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+            height: 100%;
+        }
+        .stat-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 24px rgba(15, 23, 42, 0.07);
+        }
+        .stat-icon {
+            width: 48px;
+            height: 48px;
+            border-radius: 13px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.25rem;
+        }
+        .panel-card {
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+            overflow: hidden;
+        }
+        .panel-header {
+            padding: 1.15rem 1.45rem;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: var(--card-bg);
+        }
+        .panel-body {
+            padding: 1.35rem 1.45rem;
+        }
+        /* Dark mode overrides for utility classes */
+        [data-bs-theme="dark"] .bg-white {
+            background-color: var(--card-bg) !important;
+        }
+        [data-bs-theme="dark"] .bg-light,
+        [data-bs-theme="dark"] .table-light {
+            background-color: var(--subtle-bg) !important;
+            color: var(--text-main) !important;
+        }
+        [data-bs-theme="dark"] .text-dark {
+            color: var(--text-main) !important;
+        }
+        [data-bs-theme="dark"] .btn-light {
+            background-color: #334155 !important;
+            border-color: #475569 !important;
+            color: #f1f5f9 !important;
+        }
+        [data-bs-theme="dark"] .modal-content {
+            background-color: var(--card-bg);
+            color: var(--text-main);
+        }
+        [data-bs-theme="dark"] .wallet-item-row {
+            background: var(--subtle-bg) !important;
+        }
+        [data-bs-theme="dark"] .budget-alert-banner {
+            background: linear-gradient(90deg, rgba(245, 158, 11, 0.14) 0%, rgba(239, 68, 68, 0.14) 100%) !important;
+        }
+        .theme-toggle-btn {
+            border-radius: 10px;
+            font-weight: 600;
+            padding: 0.4rem 0.85rem;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45rem;
+            transition: all 0.2s ease;
+        }
+        /* Floating Top-Right Toast Notifications */
+        .finance-toast-container {
+            position: fixed;
+            top: 76px;
+            right: 22px;
+            z-index: 1095;
+            display: flex;
+            flex-direction: column;
+            gap: 0.65rem;
+            max-width: 390px;
+            width: calc(100vw - 44px);
+            pointer-events: none;
+        }
+        .finance-toast {
+            pointer-events: auto;
+            background: var(--card-bg);
+            color: var(--text-main);
+            border: 1px solid var(--border-color);
+            border-radius: 14px;
+            padding: 0.9rem 1.05rem;
+            box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18);
+            display: flex;
+            align-items: flex-start;
+            gap: 0.8rem;
+            position: relative;
+            overflow: hidden;
+            animation: toastSlideIn 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+            transition: opacity 0.25s ease, transform 0.25s ease;
+        }
+        .finance-toast.hiding {
+            opacity: 0;
+            transform: translateX(40px);
+        }
+        .finance-toast-icon {
+            width: 36px;
+            height: 36px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1rem;
+            flex-shrink: 0;
+        }
+        .finance-toast-progress {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            height: 3px;
+            width: 100%;
+            transform-origin: left;
+            animation: toastProgress 5.5s linear forwards;
+        }
+        .finance-toast:hover .finance-toast-progress {
+            animation-play-state: paused;
+        }
+        @keyframes toastSlideIn {
+            from { opacity: 0; transform: translateX(60px) scale(0.96); }
+            to { opacity: 1; transform: translateX(0) scale(1); }
+        }
+        @keyframes toastProgress {
+            from { transform: scaleX(1); }
+            to { transform: scaleX(0); }
+        }
+        .cat-icon-badge {
+            width: 38px;
+            height: 38px;
+            border-radius: 10px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            color: #ffffff;
+            font-size: 0.95rem;
+            flex-shrink: 0;
+        }
+        .table > :not(caption) > * > * {
+            padding: 0.85rem 1rem;
+            vertical-align: middle;
+        }
+        .btn-primary {
+            background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+            border: none;
+            font-weight: 600;
+            box-shadow: 0 3px 10px rgba(37, 99, 235, 0.25);
+        }
+        .btn-primary:hover {
+            background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%);
+        }
+        .btn-success {
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+            border: none;
+            font-weight: 600;
+            box-shadow: 0 3px 10px rgba(16, 185, 129, 0.25);
+        }
+        @media (max-width: 991.98px) {
+            .app-sidebar {
+                transform: translateX(-100%);
+            }
+            .app-sidebar.show {
+                transform: translateX(0);
+            }
+            .app-main {
+                margin-left: 0;
+            }
+            .app-content {
+                padding: 1.25rem;
+            }
+        }
+        @media print {
+            .app-sidebar, .app-topbar, .no-print {
+                display: none !important;
+            }
+            .app-main {
+                margin-left: 0 !important;
+            }
+        }
+    </style>
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+    <!-- Sidebar -->
+    <aside class="app-sidebar" id="appSidebar">
+        <a href="{% url 'dashboard' %}" class="sidebar-brand">
+            <div class="brand-logo">
+                <i class="fa-solid fa-chart-pie"></i>
+            </div>
+            <div>
+                <div class="fw-extrabold fs-5 lh-1" style="font-weight: 800;">FinansTakip</div>
+                <small class="text-white-50" style="font-size: 0.72rem;">Kişisel Bütçe & Harcama Yönetimi</small>
+            </div>
+        </a>
+
+        <nav class="sidebar-nav">
+            <div class="nav-section-title">Ana Menü</div>
+            <a href="{% url 'dashboard' %}" class="sidebar-link {% if active_page == 'dashboard' %}active{% endif %}">
+                <i class="fa-solid fa-gauge-high"></i>
+                <span>Özet Paneli (Dashboard)</span>
+            </a>
+            <a href="{% url 'transactions' %}" class="sidebar-link {% if active_page == 'transactions' %}active{% endif %}">
+                <i class="fa-solid fa-arrow-right-arrow-left"></i>
+                <span>Gelir & Gider İşlemleri</span>
+            </a>
+            <a href="{% url 'accounts' %}" class="sidebar-link {% if active_page == 'accounts' %}active{% endif %}">
+                <i class="fa-solid fa-wallet"></i>
+                <span>Hesaplarım & Cüzdanlar</span>
+            </a>
+            <a href="{% url 'budgets' %}" class="sidebar-link {% if active_page == 'budgets' %}active{% endif %}">
+                <i class="fa-solid fa-bullseye"></i>
+                <span>Aylık Bütçe Planlama</span>
+            </a>
+            <a href="{% url 'goals' %}" class="sidebar-link {% if active_page == 'goals' %}active{% endif %}">
+                <i class="fa-solid fa-piggy-bank"></i>
+                <span>Birikim Kumbarası</span>
+            </a>
+            <a href="{% url 'recurring' %}" class="sidebar-link {% if active_page == 'recurring' %}active{% endif %}">
+                <i class="fa-solid fa-rotate"></i>
+                <span>Sabit İşlemler & Abonelik</span>
+            </a>
+            <a href="{% url 'calendar' %}" class="sidebar-link {% if active_page == 'calendar' %}active{% endif %}">
+                <i class="fa-regular fa-calendar-days"></i>
+                <span>Harcama & Ödeme Takvimi</span>
+            </a>
+            <a href="{% url 'categories' %}" class="sidebar-link {% if active_page == 'categories' %}active{% endif %}">
+                <i class="fa-solid fa-tags"></i>
+                <span>Kategoriler</span>
+            </a>
+
+            <div class="nav-section-title mt-3">Analiz & Sistem</div>
+            <a href="{% url 'reports' %}" class="sidebar-link {% if active_page == 'reports' %}active{% endif %}">
+                <i class="fa-solid fa-chart-line"></i>
+                <span>Raporlar & Veritabanı</span>
+            </a>
+            <a href="{% url 'profile' %}" class="sidebar-link {% if active_page == 'profile' %}active{% endif %}">
+                <i class="fa-solid fa-user-gear"></i>
+                <span>Profil & Güvenlik</span>
+            </a>
+        </nav>
+
+        <div class="sidebar-footer">
+            {% if current_user %}
+            <div class="d-flex align-items-center justify-content-between">
+                <div class="d-flex align-items-center gap-2 overflow-hidden">
+                    <div class="user-avatar">{{ current_user.initials }}</div>
+                    <div class="overflow-hidden">
+                        <div class="fw-bold text-white text-truncate" style="font-size: 0.86rem;">{{ current_user.full_name }}</div>
+                        <div class="text-white-50 text-truncate" style="font-size: 0.73rem;">{{ current_user.email }}</div>
+                    </div>
+                </div>
+                <a href="{% url 'logout' %}" class="btn btn-sm btn-outline-light border-0" title="Güvenli Çıkış">
+                    <i class="fa-solid fa-right-from-bracket"></i>
+                </a>
+            </div>
+            {% endif %}
+        </div>
+    </aside>
+
+    <!-- Main Container -->
+    <div class="app-main">
+        <header class="app-topbar">
+            <div class="d-flex align-items-center gap-3">
+                <button class="btn btn-light d-lg-none border" onclick="document.getElementById('appSidebar').classList.toggle('show')">
+                    <i class="fa-solid fa-bars"></i>
+                </button>
+                <div>
+                    <h5 class="mb-0 fw-bold">{% block page_title %}Kontrol Paneli{% endblock %}</h5>
+                    <small class="text-muted">{% block page_subtitle %}Finansal durumunuzu gerçek zamanlı takip edin{% endblock %}</small>
+                </div>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <!-- Currency Symbol Selector (₺ / $ / €) -->
+                <div class="btn-group btn-group-sm shadow-sm" role="group" aria-label="Para Birimi Seçimi">
+                    {% for cur in available_currencies %}
+                    <a href="{% url 'set_currency' %}?currency={{ cur.code }}&next={{ request.get_full_path|urlencode }}"
+                       class="btn {% if active_currency_code == cur.code %}btn-primary fw-bold{% else %}btn-outline-secondary{% endif %}"
+                       title="{{ cur.name }}">
+                        {{ cur.symbol }} <span class="d-none d-xl-inline">{{ cur.code }}</span>
+                    </a>
+                    {% endfor %}
+                </div>
+
+                <!-- Notification Bell Dropdown (Yaklaşan Ödemeler & Bütçe Uyarıları 🔔) -->
+                <div class="dropdown">
+                    <button class="btn btn-sm btn-outline-secondary position-relative theme-toggle-btn" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Yaklaşan Ödemeler ve Bütçe Bildirimleri">
+                        <i class="fa-solid fa-bell {% if navbar_notification_count > 0 %}text-warning{% endif %}"></i>
+                        {% if navbar_notification_count > 0 %}
+                        <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" style="font-size:0.65rem;">
+                            {{ navbar_notification_count }}
+                        </span>
+                        {% endif %}
+                    </button>
+                    <div class="dropdown-menu dropdown-menu-end shadow-lg border-0 rounded-4 p-0 overflow-hidden" style="width: 340px;">
+                        <div class="p-3 bg-primary text-white d-flex justify-content-between align-items-center">
+                            <span class="fw-bold small"><i class="fa-solid fa-bell me-1"></i> Finansal Bildirim Merkezi</span>
+                            <span class="badge bg-white text-primary">{{ navbar_notification_count }} Aktif Uyarı</span>
+                        </div>
+                        <div style="max-height: 320px; overflow-y: auto;">
+                            {% for notif in navbar_notifications %}
+                            <a href="{{ notif.url }}" class="dropdown-item p-3 border-bottom d-flex align-items-start gap-2 text-wrap">
+                                <div class="rounded-3 p-2 bg-{{ notif.level }} bg-opacity-10 text-{{ notif.level }} flex-shrink-0">
+                                    <i class="fa-solid {{ notif.icon }}"></i>
+                                </div>
+                                <div>
+                                    <div class="fw-bold small text-dark">{{ notif.title }}</div>
+                                    <div class="text-muted" style="font-size:0.74rem;">{{ notif.subtitle }}</div>
+                                </div>
+                            </a>
+                            {% empty %}
+                            <div class="p-4 text-center text-muted small">
+                                <i class="fa-solid fa-circle-check text-success fs-4 d-block mb-1"></i>
+                                Bekleyen ödeme veya bütçe aşımı bulunmuyor.
+                            </div>
+                            {% endfor %}
+                        </div>
+                        <div class="p-2 bg-light text-center border-top">
+                            <a href="{% url 'calendar' %}" class="small fw-bold text-primary text-decoration-none">
+                                <i class="fa-regular fa-calendar-days me-1"></i> Ödeme Takvimini Aç
+                            </a>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Privacy Mode (Bakiye Gizleme 👁️) Toggle Button -->
+                <button type="button" id="privacyToggleBtn" onclick="togglePrivacyMode(true)" class="btn btn-sm btn-outline-secondary theme-toggle-btn" title="Bakiye Gizle / Göster (Gizlilik Modu)">
+                    <i class="fa-solid fa-eye" id="privacyToggleIcon"></i>
+                    <span id="privacyToggleText" class="d-none d-lg-inline">Bakiye Gizle</span>
+                </button>
+
+                <button type="button" id="themeToggleBtn" onclick="toggleAppTheme()" class="btn btn-sm btn-outline-secondary theme-toggle-btn" title="Koyu / Açık Mod Değiştir">
+                    <i class="fa-solid fa-moon" id="themeToggleIcon"></i>
+                    <span id="themeToggleText" class="d-none d-sm-inline">Koyu Mod</span>
+                </button>
+                <a href="{% url 'transactions_export_csv' %}" class="btn btn-sm btn-outline-secondary d-none d-md-inline-flex align-items-center gap-1" title="Excel / CSV İndir">
+                    <i class="fa-solid fa-file-csv"></i>
+                    <span>CSV İndir</span>
+                </a>
+            </div>
+        </header>
+
+        <!-- Floating Top-Right Toast Notifications Container -->
+        <div class="finance-toast-container no-print" id="toastContainer">
+            {% if messages %}
+                {% for message in messages %}
+                    {% with tag=message.tags %}
+                    <div class="finance-toast" data-auto-dismiss="5500">
+                        {% if tag == 'success' %}
+                            <div class="finance-toast-icon bg-success bg-opacity-10 text-success">
+                                <i class="fa-solid fa-circle-check"></i>
+                            </div>
+                        {% elif tag == 'error' or tag == 'danger' %}
+                            <div class="finance-toast-icon bg-danger bg-opacity-10 text-danger">
+                                <i class="fa-solid fa-circle-exclamation"></i>
+                            </div>
+                        {% elif tag == 'warning' %}
+                            <div class="finance-toast-icon bg-warning bg-opacity-10 text-warning">
+                                <i class="fa-solid fa-triangle-exclamation"></i>
+                            </div>
+                        {% else %}
+                            <div class="finance-toast-icon bg-primary bg-opacity-10 text-primary">
+                                <i class="fa-solid fa-bell"></i>
+                            </div>
+                        {% endif %}
+                        <div class="flex-grow-1 pe-1">
+                            <div class="fw-bold small mb-1">
+                                {% if tag == 'success' %}İşlem Başarılı
+                                {% elif tag == 'error' or tag == 'danger' %}Kritik Uyarı / Limit Aşımı
+                                {% elif tag == 'warning' %}Bütçe Sınırı Uyarısı (%80+)
+                                {% else %}Sistem Bildirimi{% endif %}
+                            </div>
+                            <div class="small text-muted" style="line-height: 1.4;">{{ message }}</div>
+                        </div>
+                        <button type="button" class="btn-close btn-sm" onclick="dismissFinanceToast(this.closest('.finance-toast'))" aria-label="Kapat"></button>
+                        <div class="finance-toast-progress {% if tag == 'success' %}bg-success{% elif tag == 'error' or tag == 'danger' %}bg-danger{% elif tag == 'warning' %}bg-warning{% else %}bg-primary{% endif %}"></div>
+                    </div>
+                    {% endwith %}
+                {% endfor %}
+            {% endif %}
+        </div>
+
+        <main class="app-content">
+            {% block content %}{% endblock %}
+        </main>
+
+        <footer class="py-3 px-4 border-top bg-white text-muted small d-flex flex-wrap justify-content-between align-items-center no-print">
+            <div>
+                <strong>FinansTakip</strong> — Kişisel Finans ve Harcama Takip Web Uygulaması
+            </div>
+            <div>
+                Sivas Bilim ve Teknoloji Üniversitesi • CENG 371 Software Engineering • <strong>Emir Kıdır (230201056)</strong>
+            </div>
+        </footer>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        function updateThemeButtonUI(theme) {
+            const icon = document.getElementById('themeToggleIcon');
+            const text = document.getElementById('themeToggleText');
+            if (!icon || !text) return;
+            if (theme === 'dark') {
+                icon.className = 'fa-solid fa-sun text-warning';
+                text.textContent = 'Açık Mod';
+            } else {
+                icon.className = 'fa-solid fa-moon';
+                text.textContent = 'Koyu Mod';
+            }
+            if (window.Chart) {
+                Chart.defaults.color = theme === 'dark' ? '#cbd5e1' : '#475569';
+                Chart.defaults.borderColor = theme === 'dark' ? 'rgba(148, 163, 184, 0.15)' : 'rgba(148, 163, 184, 0.25)';
+                Object.values(Chart.instances || {}).forEach(chart => chart.update());
+            }
+        }
+
+        function toggleAppTheme() {
+            const current = document.documentElement.getAttribute('data-bs-theme') || 'light';
+            const next = current === 'dark' ? 'light' : 'dark';
+            document.documentElement.setAttribute('data-bs-theme', next);
+            localStorage.setItem('finanstakip_theme', next);
+            updateThemeButtonUI(next);
+        }
+
+        function dismissFinanceToast(toastEl) {
+            if (!toastEl || toastEl.classList.contains('hiding')) return;
+            toastEl.classList.add('hiding');
+            setTimeout(() => toastEl.remove(), 260);
+        }
+
+        function initToastAutoDismiss(toastEl, duration) {
+            let timer = setTimeout(() => dismissFinanceToast(toastEl), duration || 5500);
+            toastEl.addEventListener('mouseenter', () => clearTimeout(timer));
+            toastEl.addEventListener('mouseleave', () => {
+                timer = setTimeout(() => dismissFinanceToast(toastEl), 2500);
+            });
+        }
+
+        window.showFinanceToast = function(message, level = 'info', title = '') {
+            const container = document.getElementById('toastContainer');
+            if (!container) return;
+            const cfg = {
+                success: { icon: 'fa-circle-check', color: 'success', defaultTitle: 'İşlem Başarılı' },
+                danger: { icon: 'fa-circle-exclamation', color: 'danger', defaultTitle: 'Limit Aşıldı! (%100+)' },
+                warning: { icon: 'fa-triangle-exclamation', color: 'warning', defaultTitle: 'Bütçe Sınırı Uyarısı (%80+)' },
+                info: { icon: 'fa-bell', color: 'primary', defaultTitle: 'Sistem Bildirimi' }
+            }[level] || { icon: 'fa-bell', color: 'primary', defaultTitle: 'Bildirim' };
+
+            const toast = document.createElement('div');
+            toast.className = 'finance-toast';
+            toast.innerHTML = `
+                <div class="finance-toast-icon bg-${cfg.color} bg-opacity-10 text-${cfg.color}">
+                    <i class="fa-solid ${cfg.icon}"></i>
+                </div>
+                <div class="flex-grow-1 pe-1">
+                    <div class="fw-bold small mb-1">${title || cfg.defaultTitle}</div>
+                    <div class="small text-muted" style="line-height: 1.4;">${message}</div>
+                </div>
+                <button type="button" class="btn-close btn-sm" aria-label="Kapat"></button>
+                <div class="finance-toast-progress bg-${cfg.color}"></div>
+            `;
+            toast.querySelector('.btn-close').addEventListener('click', () => dismissFinanceToast(toast));
+            container.appendChild(toast);
+            initToastAutoDismiss(toast, 6000);
+        };
+
+        // Privacy Mode (Bakiye Gizleme: •••••• ₺)
+        const CURRENCY_REGEX = /([+-]?\d{1,3}(?:\.\d{3})*,\d{2}\s*[₺$€])/g;
+
+        function wrapCurrencyTextNodes() {
+            const root = document.querySelector('.app-content');
+            if (!root) return;
+            const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+                acceptNode: function(node) {
+                    if (!node.nodeValue || !CURRENCY_REGEX.test(node.nodeValue)) return NodeFilter.FILTER_REJECT;
+                    const parent = node.parentElement;
+                    if (!parent) return NodeFilter.FILTER_REJECT;
+                    const tag = parent.tagName;
+                    if (['SCRIPT', 'STYLE', 'OPTION', 'TEXTAREA', 'CODE'].includes(tag)) return NodeFilter.FILTER_REJECT;
+                    if (parent.classList.contains('privacy-amount')) return NodeFilter.FILTER_REJECT;
+                    return NodeFilter.FILTER_ACCEPT;
+                }
+            });
+            const nodes = [];
+            while (walker.nextNode()) nodes.push(walker.currentNode);
+            nodes.forEach(textNode => {
+                const frag = document.createDocumentFragment();
+                const parts = textNode.nodeValue.split(CURRENCY_REGEX);
+                parts.forEach(part => {
+                    if (CURRENCY_REGEX.test(part)) {
+                        const span = document.createElement('span');
+                        span.className = 'privacy-amount';
+                        span.dataset.real = part;
+                        const symMatch = part.match(/[₺$€]/);
+                        const sym = symMatch ? symMatch[0] : '{{ active_currency_symbol }}';
+                        span.dataset.masked = '•••••• ' + sym;
+                        span.textContent = part;
+                        frag.appendChild(span);
+                    } else if (part) {
+                        frag.appendChild(document.createTextNode(part));
+                    }
+                    CURRENCY_REGEX.lastIndex = 0;
+                });
+                textNode.parentNode.replaceChild(frag, textNode);
+            });
+        }
+
+        function applyPrivacyMode(isHidden) {
+            const icon = document.getElementById('privacyToggleIcon');
+            const text = document.getElementById('privacyToggleText');
+            const btn = document.getElementById('privacyToggleBtn');
+            document.querySelectorAll('.privacy-amount').forEach(el => {
+                el.textContent = isHidden ? el.dataset.masked : el.dataset.real;
+            });
+            if (icon && text && btn) {
+                if (isHidden) {
+                    icon.className = 'fa-solid fa-eye-slash text-warning';
+                    text.textContent = 'Bakiye Göster';
+                    btn.classList.add('active');
+                } else {
+                    icon.className = 'fa-solid fa-eye';
+                    text.textContent = 'Bakiye Gizle';
+                    btn.classList.remove('active');
+                }
+            }
+        }
+
+        function togglePrivacyMode(showToast = false) {
+            const current = localStorage.getItem('finanstakip_privacy') === 'hidden';
+            const nextHidden = !current;
+            localStorage.setItem('finanstakip_privacy', nextHidden ? 'hidden' : 'visible');
+            applyPrivacyMode(nextHidden);
+            if (showToast && window.showFinanceToast) {
+                if (nextHidden) {
+                    window.showFinanceToast('Tüm bakiye ve tutarlar gizlilik moduna (•••••• {{ active_currency_symbol }}) alındı.', 'info', '🔒 Gizlilik Modu Aktif');
+                } else {
+                    window.showFinanceToast('Tüm bakiye ve tutarlar tekrar görünür hale getirildi.', 'success', '👁️ Bakiyeler Görünür');
+                }
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            const current = document.documentElement.getAttribute('data-bs-theme') || 'light';
+            updateThemeButtonUI(current);
+            wrapCurrencyTextNodes();
+            applyPrivacyMode(localStorage.getItem('finanstakip_privacy') === 'hidden');
+            document.querySelectorAll('#toastContainer .finance-toast').forEach(el => {
+                initToastAutoDismiss(el, parseInt(el.dataset.autoDismiss || '5500', 10));
+            });
+        });
+    </script>
+    {% block extra_js %}{% endblock %}
+</body>
+</html>

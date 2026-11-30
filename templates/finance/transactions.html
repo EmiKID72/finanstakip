@@ -1,0 +1,353 @@
+{% extends 'finance/base.html' %}
+{% load finance_tags %}
+
+{% block title %}Gelir & Gider İşlemleri | FinansTakip{% endblock %}
+{% block page_title %}Finansal İşlem Yönetimi (Transactions){% endblock %}
+{% block page_subtitle %}Tüm gelir ve gider hareketlerinizi filtreleyin, ekleyin, düzenleyin veya dışa aktarın{% endblock %}
+
+{% block content %}
+{% if selected_category %}
+<!-- Category Drill-Down Breakdown Card (Triggered when clicking a slice on the Dashboard Pie Chart) -->
+<div class="panel-card mb-4 border-primary border-opacity-50 shadow-sm" id="kategori-detay">
+    <div class="panel-header flex-wrap gap-2" style="background: linear-gradient(90deg, {{ selected_category.color }}16 0%, transparent 100%);">
+        <div class="d-flex align-items-center gap-3">
+            <span class="cat-icon-badge shadow-sm" style="width:46px;height:46px;font-size:1.2rem;background-color:{{ selected_category.color }};">
+                <i class="fa-solid {{ selected_category.icon }}"></i>
+            </span>
+            <div>
+                <div class="d-flex align-items-center gap-2">
+                    <h5 class="fw-bold mb-0">{{ selected_category.category_name }} — Kategori İçi Harcama Detayları</h5>
+                    <span class="badge bg-primary">{{ selected_period_label }}</span>
+                </div>
+                <small class="text-muted">Bu kategoride nereye ne kadar harcadığınızın kalem kalem dağılımı ({{ tx_count }} işlem)</small>
+            </div>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="{% url 'dashboard' %}{% if filters.month and filters.year %}?month={{ filters.month }}&year={{ filters.year }}{% endif %}" class="btn btn-sm btn-outline-primary fw-semibold">
+                <i class="fa-solid fa-arrow-left me-1"></i> Özet Paneline (Grafiğe) Dön
+            </a>
+            <a href="{% url 'transactions' %}" class="btn btn-sm btn-light border">
+                Tüm Kategorileri Göster
+            </a>
+        </div>
+    </div>
+    <div class="panel-body">
+        {% if category_breakdown_items %}
+        <div class="row g-3">
+            {% for item in category_breakdown_items %}
+            <div class="col-md-6">
+                <div class="p-3 rounded-3 border h-100 wallet-item-row">
+                    <div class="d-flex justify-content-between align-items-start mb-2">
+                        <div>
+                            <div class="fw-bold text-dark">{{ item.tx.note }}</div>
+                            <div class="text-muted small">
+                                <i class="fa-regular fa-calendar me-1"></i>{{ item.tx.transaction_date|date:"d.m.Y" }} •
+                                <i class="fa-solid {{ item.tx.account.icon }} ms-1 me-1" style="color:{{ item.tx.account.color }};"></i>{{ item.tx.account.account_name }}
+                            </div>
+                        </div>
+                        <div class="text-end">
+                            <div class="fw-extrabold fs-6 {% if selected_category.type == 'Income' %}text-success{% else %}text-danger{% endif %}">
+                                {{ item.tx.amount|tr_currency }}
+                            </div>
+                            <span class="badge bg-light text-dark border" style="font-size:0.7rem;">Kategori Payı: %{{ item.percentage }}</span>
+                        </div>
+                    </div>
+                    <div class="progress" style="height: 7px;">
+                        <div class="progress-bar" role="progressbar" style="width: {{ item.bar_width }}%; background-color: {{ selected_category.color }};"></div>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="text-center py-3 text-muted">
+            Bu dönemde <strong>{{ selected_category.category_name }}</strong> kategorisinde kayıtlı işlem bulunmuyor.
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+
+<!-- Summary Strip -->
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <div class="stat-card py-3">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="text-muted small">Filtrelenen Toplam Gelir</div>
+                    <h4 class="fw-bold text-success mb-0">+{{ filtered_income|tr_currency }}</h4>
+                </div>
+                <div class="stat-icon bg-success bg-opacity-10 text-success">
+                    <i class="fa-solid fa-circle-arrow-up"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="stat-card py-3">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="text-muted small">Filtrelenen Toplam Gider</div>
+                    <h4 class="fw-bold text-danger mb-0">-{{ filtered_expense|tr_currency }}</h4>
+                </div>
+                <div class="stat-icon bg-danger bg-opacity-10 text-danger">
+                    <i class="fa-solid fa-circle-arrow-down"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="stat-card py-3">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="text-muted small">Net Fark ({{ tx_count }} İşlem)</div>
+                    <h4 class="fw-bold {% if filtered_net >= 0 %}text-primary{% else %}text-danger{% endif %} mb-0">
+                        {{ filtered_net|tr_currency }}
+                    </h4>
+                </div>
+                <div class="stat-icon bg-primary bg-opacity-10 text-primary">
+                    <i class="fa-solid fa-scale-balanced"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Filter & Action Card -->
+<div class="panel-card mb-4">
+    <div class="panel-header flex-wrap gap-2">
+        <h6 class="fw-bold mb-0"><i class="fa-solid fa-filter text-primary me-2"></i>Gelişmiş İşlem Filtreleme</h6>
+        <div class="d-flex gap-2">
+            <a href="{% url 'transactions_export_csv' %}" class="btn btn-sm btn-outline-secondary">
+                <i class="fa-solid fa-file-csv me-1"></i> Excel / CSV İndir
+            </a>
+            <button class="btn btn-sm btn-primary px-3" data-bs-toggle="modal" data-bs-target="#newTransactionModal">
+                <i class="fa-solid fa-plus me-1"></i> Yeni İşlem Ekle
+            </button>
+        </div>
+    </div>
+    <div class="panel-body">
+        <form method="get" action="{% url 'transactions' %}" class="row g-2 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold text-muted mb-1">Arama (Not / Kategori)</label>
+                <input type="text" name="q" value="{{ filters.q }}" class="form-control form-control-sm" placeholder="Örn: Market, Kira, Maaş...">
+            </div>
+            <div class="col-sm-6 col-md-2">
+                <label class="form-label small fw-semibold text-muted mb-1">İşlem Türü</label>
+                <select name="type" class="form-select form-select-sm">
+                    <option value="">Tümü (Gelir & Gider)</option>
+                    <option value="Income" {% if filters.type == 'Income' %}selected{% endif %}>Sadece Gelirler</option>
+                    <option value="Expense" {% if filters.type == 'Expense' %}selected{% endif %}>Sadece Giderler</option>
+                </select>
+            </div>
+            <div class="col-sm-6 col-md-2">
+                <label class="form-label small fw-semibold text-muted mb-1">Hesap / Cüzdan</label>
+                <select name="account" class="form-select form-select-sm">
+                    <option value="">Tüm Hesaplar</option>
+                    {% for acc in accounts %}
+                        <option value="{{ acc.account_id }}" {% if filters.account == acc.account_id|stringformat:"s" %}selected{% endif %}>{{ acc.account_name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-sm-6 col-md-2">
+                <label class="form-label small fw-semibold text-muted mb-1">Kategori</label>
+                <select name="category" class="form-select form-select-sm">
+                    <option value="">Tüm Kategoriler</option>
+                    {% for cat in categories %}
+                        <option value="{{ cat.category_id }}" {% if filters.category == cat.category_id|stringformat:"s" %}selected{% endif %}>{{ cat.category_name }} ({{ cat.type_display_tr }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-sm-6 col-md-3 d-flex gap-2">
+                <button type="submit" class="btn btn-sm btn-primary flex-grow-1">
+                    <i class="fa-solid fa-magnifying-glass me-1"></i> Filtrele
+                </button>
+                <a href="{% url 'transactions' %}" class="btn btn-sm btn-light border">Sıfırla</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Transactions Table -->
+<div class="panel-card">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead class="table-light small text-uppercase text-muted">
+                <tr>
+                    <th>#ID</th>
+                    <th>Tarih</th>
+                    <th>Kategori</th>
+                    <th>Açıklama / Not</th>
+                    <th>Hesap / Cüzdan</th>
+                    <th>Tür</th>
+                    <th class="text-end">Tutar</th>
+                    <th class="text-end">İşlem</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for tx in transactions %}
+                <tr>
+                    <td class="small text-muted">#{{ tx.transaction_id }}</td>
+                    <td class="small fw-semibold">{{ tx.transaction_date|date:"d.m.Y" }}</td>
+                    <td>
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="cat-icon-badge" style="width:32px;height:32px;font-size:0.8rem;background-color:{{ tx.category.color }};">
+                                <i class="fa-solid {{ tx.category.icon }}"></i>
+                            </span>
+                            <span class="fw-semibold small">{{ tx.category.category_name }}</span>
+                        </div>
+                    </td>
+                    <td class="small">{{ tx.note }}</td>
+                    <td class="small">
+                        <span class="badge bg-light text-dark border">
+                            <i class="fa-solid {{ tx.account.icon }} me-1" style="color:{{ tx.account.color }};"></i>
+                            {{ tx.account.account_name }}
+                        </span>
+                    </td>
+                    <td>
+                        {% if tx.category.type == 'Income' %}
+                            <span class="badge bg-success bg-opacity-10 text-success">Gelir</span>
+                        {% else %}
+                            <span class="badge bg-danger bg-opacity-10 text-danger">Gider</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end fw-bold {% if tx.category.type == 'Income' %}text-success{% else %}text-danger{% endif %}">
+                        {% if tx.category.type == 'Income' %}+{% else %}-{% endif %}{{ tx.amount|tr_currency }}
+                    </td>
+                    <td class="text-end">
+                        <div class="btn-group btn-group-sm">
+                            <button type="button" class="btn btn-light border" data-bs-toggle="modal" data-bs-target="#editTxModal{{ tx.transaction_id }}" title="Düzenle">
+                                <i class="fa-solid fa-pen text-primary"></i>
+                            </button>
+                            <form method="post" action="{% url 'transaction_delete' tx.transaction_id %}" class="d-inline" onsubmit="return confirm('Bu finansal işlemi silmek istediğinize emin misiniz? Hesap bakiyesi otomatik güncellenecektir.');">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-light border" title="Sil">
+                                    <i class="fa-solid fa-trash text-danger"></i>
+                                </button>
+                            </form>
+                        </div>
+
+                        <!-- Edit Transaction Modal -->
+                        <div class="modal fade text-start" id="editTxModal{{ tx.transaction_id }}" tabindex="-1" aria-hidden="true">
+                            <div class="modal-dialog modal-dialog-centered">
+                                <div class="modal-content rounded-4 border-0 shadow">
+                                    <div class="modal-header">
+                                        <h5 class="modal-title fw-bold">İşlemi Düzenle (#{{ tx.transaction_id }})</h5>
+                                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                                    </div>
+                                    <form method="post" action="{% url 'transaction_edit' tx.transaction_id %}">
+                                        {% csrf_token %}
+                                        <div class="modal-body">
+                                            <div class="mb-3">
+                                                <label class="form-label small fw-semibold">Hesap / Cüzdan</label>
+                                                <select name="account_id" class="form-select" required>
+                                                    {% for acc in accounts %}
+                                                        <option value="{{ acc.account_id }}" {% if acc.account_id == tx.account_id %}selected{% endif %}>{{ acc.account_name }}</option>
+                                                    {% endfor %}
+                                                </select>
+                                            </div>
+                                            <div class="mb-3">
+                                                <label class="form-label small fw-semibold">Kategori</label>
+                                                <select name="category_id" class="form-select" required>
+                                                    {% for cat in categories %}
+                                                        <option value="{{ cat.category_id }}" {% if cat.category_id == tx.category_id %}selected{% endif %}>{{ cat.category_name }} ({{ cat.type_display_tr }})</option>
+                                                    {% endfor %}
+                                                </select>
+                                            </div>
+                                            <div class="row g-3 mb-3">
+                                                <div class="col-6">
+                                                    <label class="form-label small fw-semibold">Tutar (₺)</label>
+                                                    <input type="number" step="0.01" min="0.01" name="amount" class="form-control" value="{{ tx.amount|stringformat:'.2f' }}" required>
+                                                </div>
+                                                <div class="col-6">
+                                                    <label class="form-label small fw-semibold">Tarih</label>
+                                                    <input type="date" name="transaction_date" class="form-control" value="{{ tx.transaction_date|date:'Y-m-d' }}" required>
+                                                </div>
+                                            </div>
+                                            <div class="mb-2">
+                                                <label class="form-label small fw-semibold">Açıklama / Not</label>
+                                                <input type="text" name="note" class="form-control" value="{{ tx.note }}" required>
+                                            </div>
+                                        </div>
+                                        <div class="modal-footer">
+                                            <button type="button" class="btn btn-light" data-bs-dismiss="modal">Vazgeç</button>
+                                            <button type="submit" class="btn btn-primary">Değişiklikleri Kaydet</button>
+                                        </div>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="8" class="text-center py-5 text-muted">
+                        <i class="fa-solid fa-receipt fs-2 mb-2 opacity-25 d-block"></i>
+                        Arama kriterlerinize uygun finansal işlem bulunamadı.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- New Transaction Modal -->
+<div class="modal fade" id="newTransactionModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold"><i class="fa-solid fa-plus-circle text-primary me-2"></i>Yeni Finansal İşlem Kaydet</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post" action="{% url 'transaction_create' %}">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="transactions">
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Hesap / Cüzdan</label>
+                        <select name="account_id" class="form-select" required>
+                            {% for acc in accounts %}
+                                <option value="{{ acc.account_id }}">{{ acc.account_name }} (Güncel: {{ acc.current_balance|tr_currency }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Kategori (Gelir veya Gider)</label>
+                        <select name="category_id" class="form-select" required>
+                            <optgroup label="Gider Kategorileri (-)">
+                                {% for cat in expense_categories %}
+                                    <option value="{{ cat.category_id }}">{{ cat.category_name }} (Gider)</option>
+                                {% endfor %}
+                            </optgroup>
+                            <optgroup label="Gelir Kategorileri (+)">
+                                {% for cat in income_categories %}
+                                    <option value="{{ cat.category_id }}">{{ cat.category_name }} (Gelir)</option>
+                                {% endfor %}
+                            </optgroup>
+                        </select>
+                    </div>
+                    <div class="row g-3 mb-3">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Tutar (₺)</label>
+                            <input type="number" step="0.01" min="0.01" name="amount" class="form-control" placeholder="0.00" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">İşlem Tarihi</label>
+                            <input type="date" name="transaction_date" class="form-control" value="{{ today_iso }}" required>
+                        </div>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Açıklama / Not</label>
+                        <input type="text" name="note" class="form-control" placeholder="İşlem detayı yazın..." required>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">İptal</button>
+                    <button type="submit" class="btn btn-primary px-4">İşlemi Kaydet</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

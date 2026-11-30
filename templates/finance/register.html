@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kayıt Ol | FinansTakip</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" rel="stylesheet">
+    <style>
+        * { font-family: 'Plus Jakarta Sans', sans-serif; }
+        body {
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1.5rem;
+        }
+        .auth-card {
+            background: #ffffff;
+            border-radius: 20px;
+            max-width: 470px;
+            width: 100%;
+            padding: 2.25rem;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+        }
+    </style>
+</head>
+<body>
+    <div class="auth-card">
+        <div class="text-center mb-4">
+            <a href="{% url 'landing' %}" class="text-decoration-none d-inline-flex align-items-center gap-2 mb-2">
+                <div class="rounded-3 d-flex align-items-center justify-content-center" style="width:42px;height:42px;background:linear-gradient(135deg,#2563eb,#10b981);">
+                    <i class="fa-solid fa-chart-pie text-white"></i>
+                </div>
+                <span class="fw-bold fs-4 text-dark">FinansTakip</span>
+            </a>
+            <h5 class="fw-bold mt-2 mb-1">Yeni Kullanıcı Kaydı</h5>
+            <p class="text-muted small mb-0">Varsayılan cüzdan ve Türkçe kategorileriniz otomatik tanımlanır</p>
+        </div>
+
+        {% if messages %}
+            {% for message in messages %}
+                <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %} small py-2">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        {% endif %}
+
+        <form method="post" action="{% url 'register' %}">
+            {% csrf_token %}
+            <div class="mb-3">
+                <label class="form-label fw-semibold small">Adınız ve Soyadınız</label>
+                <div class="input-group">
+                    <span class="input-group-text bg-light"><i class="fa-solid fa-user text-muted"></i></span>
+                    <input type="text" name="full_name" class="form-control" placeholder="Örn: Emir Kıdır" required>
+                </div>
+            </div>
+            <div class="mb-3">
+                <label class="form-label fw-semibold small">E-posta Adresi</label>
+                <div class="input-group">
+                    <span class="input-group-text bg-light"><i class="fa-solid fa-envelope text-muted"></i></span>
+                    <input type="email" name="email" class="form-control" placeholder="ornek@sbtu.edu.tr" required>
+                </div>
+            </div>
+            <div class="row g-3 mb-3">
+                <div class="col-sm-6">
+                    <label class="form-label fw-semibold small">Şifre (En az 6 karakter)</label>
+                    <input type="password" id="regPassword" name="password" class="form-control" placeholder="••••••••" minlength="6" oninput="checkPasswordRules()" required>
+                </div>
+                <div class="col-sm-6">
+                    <label class="form-label fw-semibold small">Şifre Tekrar</label>
+                    <input type="password" id="regPasswordConfirm" name="password_confirm" class="form-control" placeholder="••••••••" minlength="6" oninput="checkPasswordRules()" required>
+                </div>
+            </div>
+
+            <!-- Live Password Security Checklist -->
+            <div class="p-3 rounded-3 bg-light border mb-4 small">
+                <div class="fw-bold text-dark mb-2"><i class="fa-solid fa-shield-halved text-primary me-1"></i> Şifre Güvenlik Prosedürü (PBKDF2-SHA256)</div>
+                <div class="row g-1 text-muted" style="font-size: 0.78rem;">
+                    <div class="col-6" id="ruleLen"><i class="fa-regular fa-circle me-1"></i> En az 6 karakter</div>
+                    <div class="col-6" id="ruleLetter"><i class="fa-regular fa-circle me-1"></i> Harf içeriyor (A-z)</div>
+                    <div class="col-6" id="ruleDigit"><i class="fa-regular fa-circle me-1"></i> Rakam içeriyor (0-9)</div>
+                    <div class="col-6" id="ruleMatch"><i class="fa-regular fa-circle me-1"></i> Şifreler eşleşiyor</div>
+                </div>
+            </div>
+            <script>
+                function setRuleState(elId, passed, text) {
+                    const el = document.getElementById(elId);
+                    if (!el) return;
+                    if (passed) {
+                        el.className = 'col-6 text-success fw-semibold';
+                        el.innerHTML = '<i class="fa-solid fa-circle-check me-1"></i> ' + text;
+                    } else {
+                        el.className = 'col-6 text-muted';
+                        el.innerHTML = '<i class="fa-regular fa-circle me-1"></i> ' + text;
+                    }
+                }
+                function checkPasswordRules() {
+                    const pw = document.getElementById('regPassword').value || '';
+                    const pwc = document.getElementById('regPasswordConfirm').value || '';
+                    setRuleState('ruleLen', pw.length >= 6, 'En az 6 karakter');
+                    setRuleState('ruleLetter', /[a-zA-ZğüşöçıİĞÜŞÖÇ]/.test(pw), 'Harf içeriyor (A-z)');
+                    setRuleState('ruleDigit', /\d/.test(pw), 'Rakam içeriyor (0-9)');
+                    setRuleState('ruleMatch', pw.length > 0 && pw === pwc, 'Şifreler eşleşiyor');
+                }
+            </script>
+            <button type="submit" class="btn btn-primary w-100 py-2 fw-bold rounded-3 mb-3">
+                <i class="fa-solid fa-user-plus me-1"></i> Hesabımı Oluştur ve Başla
+            </button>
+        </form>
+
+        <div class="text-center small text-muted">
+            Zaten hesabınız var mı? <a href="{% url 'login' %}" class="fw-bold text-primary text-decoration-none">Giriş Yapın</a>
+        </div>
+    </div>
+</body>
+</html>

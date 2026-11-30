@@ -1,0 +1,316 @@
+{% extends 'finance/base.html' %}
+{% load finance_tags %}
+
+{% block title %}Harcama & Ödeme Takvimi | FinansTakip{% endblock %}
+{% block page_title %}Aylık Harcama ve Ödeme Takvimi{% endblock %}
+{% block page_subtitle %}{{ selected_month_name }} {{ selected_year }} dönemi günlük harcama yoğunluğu, sabit fatura günleri ve kredi kartı ekstre takvimi{% endblock %}
+
+{% block extra_css %}
+<style>
+    .calendar-grid {
+        display: grid;
+        grid-template-columns: repeat(7, 1fr);
+        gap: 0.65rem;
+    }
+    .calendar-weekday {
+        text-align: center;
+        font-weight: 700;
+        font-size: 0.78rem;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--text-muted);
+        padding: 0.5rem;
+        background: var(--subtle-bg);
+        border-radius: 10px;
+        border: 1px solid var(--border-color);
+    }
+    .calendar-day-cell {
+        min-height: 128px;
+        background: var(--card-bg);
+        border: 1px solid var(--border-color);
+        border-radius: 14px;
+        padding: 0.65rem;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+        cursor: pointer;
+    }
+    .calendar-day-cell:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 18px rgba(37, 99, 235, 0.12);
+        border-color: #3b82f6;
+    }
+    .calendar-day-cell.empty-cell {
+        background: transparent;
+        border: 1px dashed var(--border-color);
+        opacity: 0.4;
+        cursor: default;
+    }
+    .calendar-day-cell.empty-cell:hover {
+        transform: none;
+        box-shadow: none;
+    }
+    .calendar-day-cell.today-cell {
+        border: 2px solid #2563eb;
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+    }
+    .day-number {
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 700;
+        font-size: 0.85rem;
+    }
+    .today-cell .day-number {
+        background: #2563eb;
+        color: #ffffff;
+    }
+    .cal-event-pill {
+        font-size: 0.69rem;
+        padding: 0.18rem 0.42rem;
+        border-radius: 6px;
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        display: block;
+        margin-bottom: 0.22rem;
+    }
+    @media (max-width: 991.98px) {
+        .calendar-grid {
+            grid-template-columns: repeat(2, 1fr);
+        }
+        .calendar-weekday {
+            display: none;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- Top Filter & Summary Row -->
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <form method="get" action="{% url 'calendar' %}" class="d-flex align-items-center gap-2">
+        <div class="input-group input-group-sm shadow-sm">
+            <span class="input-group-text bg-white fw-semibold text-muted"><i class="fa-regular fa-calendar-days me-1"></i> Takvim Dönemi:</span>
+            <select name="month" class="form-select fw-semibold" onchange="this.form.submit()">
+                {% for m_num, m_name in months_list %}
+                    <option value="{{ m_num }}" {% if m_num == selected_month %}selected{% endif %}>{{ m_name }}</option>
+                {% endfor %}
+            </select>
+            <select name="year" class="form-select fw-semibold" onchange="this.form.submit()">
+                {% for y in years_list %}
+                    <option value="{{ y }}" {% if y == selected_year %}selected{% endif %}>{{ y }}</option>
+                {% endfor %}
+            </select>
+        </div>
+    </form>
+
+    <div class="d-flex flex-wrap gap-3 small">
+        <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-3 py-2">
+            <i class="fa-solid fa-circle-plus me-1"></i> Aylık Gelir: +{{ monthly_income|tr_currency }}
+        </span>
+        <span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25 px-3 py-2">
+            <i class="fa-solid fa-circle-minus me-1"></i> Aylık Gider: -{{ monthly_expense|tr_currency }}
+        </span>
+        <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 px-3 py-2">
+            <i class="fa-solid fa-fire me-1"></i> Harcama Yapılan Gün: {{ active_spending_days }} Gün
+        </span>
+    </div>
+</div>
+
+<!-- Calendar Grid Card -->
+<div class="panel-card mb-4">
+    <div class="panel-header flex-wrap gap-2">
+        <div>
+            <h6 class="fw-bold mb-0"><i class="fa-regular fa-calendar-check text-primary me-2"></i>{{ selected_month_name }} {{ selected_year }} İnteraktif Finans Takvimi</h6>
+            <small class="text-muted">Gün kutucuğuna tıklayarak o günün harcama detaylarını görebilir veya o güne yeni işlem ekleyebilirsiniz</small>
+        </div>
+        <div class="d-flex flex-wrap gap-2 small">
+            <span class="badge bg-warning text-dark"><i class="fa-solid fa-rotate me-1"></i>Sabit Fatura/Abonelik Günü</span>
+            <span class="badge bg-info text-dark"><i class="fa-solid fa-credit-card me-1"></i>Kredi Kartı Kesim/Son Ödeme</span>
+        </div>
+    </div>
+    <div class="panel-body">
+        <!-- Weekday Headers -->
+        <div class="calendar-grid mb-2">
+            <div class="calendar-weekday">Pazartesi</div>
+            <div class="calendar-weekday">Salı</div>
+            <div class="calendar-weekday">Çarşamba</div>
+            <div class="calendar-weekday">Perşembe</div>
+            <div class="calendar-weekday">Cuma</div>
+            <div class="calendar-weekday">Cumartesi</div>
+            <div class="calendar-weekday">Pazar</div>
+        </div>
+
+        <!-- Weeks & Days -->
+        <div class="calendar-grid">
+            {% for week in calendar_weeks %}
+                {% for cell in week %}
+                    {% if cell.day == 0 %}
+                        <div class="calendar-day-cell empty-cell"></div>
+                    {% else %}
+                        <div class="calendar-day-cell {% if cell.is_today %}today-cell{% endif %}"
+                             data-bs-toggle="modal"
+                             data-bs-target="#dayDetailModal{{ cell.day }}">
+                            <div>
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <span class="day-number">{{ cell.day }}</span>
+                                    {% if cell.is_today %}
+                                        <span class="badge bg-primary" style="font-size:0.65rem;">Bugün</span>
+                                    {% elif cell.is_cc_due_day %}
+                                        <span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25" style="font-size:0.63rem;">
+                                            <i class="fa-solid fa-credit-card me-1"></i>Kart Son Ödeme
+                                        </span>
+                                    {% elif cell.is_cc_statement_day %}
+                                        <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25" style="font-size:0.63rem;">
+                                            <i class="fa-solid fa-file-invoice me-1"></i>Ekstre Kesim
+                                        </span>
+                                    {% endif %}
+                                </div>
+
+                                <!-- Recurring Bills / Subscriptions scheduled on this day -->
+                                {% for rec_entry in cell.recurring_list %}
+                                    <span class="cal-event-pill {% if rec_entry.is_processed %}bg-success bg-opacity-10 text-success{% else %}bg-warning bg-opacity-25 text-dark border border-warning{% endif %}">
+                                        <i class="fa-solid fa-rotate me-1"></i>{{ rec_entry.item.title }}
+                                    </span>
+                                {% endfor %}
+
+                                <!-- Transactions recorded on this day -->
+                                {% for tx in cell.transactions|slice:":2" %}
+                                    <span class="cal-event-pill bg-light text-dark border">
+                                        <i class="fa-solid {{ tx.category.icon }} me-1" style="color:{{ tx.category.color }};"></i>{{ tx.note }}
+                                    </span>
+                                {% endfor %}
+                                {% if cell.transactions|length > 2 %}
+                                    <span class="text-muted" style="font-size:0.68rem;">+{{ cell.transactions|length|add:"-2" }} işlem daha...</span>
+                                {% endif %}
+                            </div>
+
+                            <!-- Day Income / Expense Footer Totals -->
+                            <div class="pt-1 mt-1 border-top d-flex flex-wrap justify-content-between gap-1" style="font-size:0.72rem;">
+                                {% if cell.income_sum > 0 %}
+                                    <span class="fw-bold text-success">+{{ cell.income_sum|tr_currency }}</span>
+                                {% else %}
+                                    <span></span>
+                                {% endif %}
+                                {% if cell.expense_sum > 0 %}
+                                    <span class="fw-bold text-danger">-{{ cell.expense_sum|tr_currency }}</span>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <!-- Day Detail & Quick Add Transaction Modal -->
+                        <div class="modal fade" id="dayDetailModal{{ cell.day }}" tabindex="-1" aria-hidden="true">
+                            <div class="modal-dialog modal-dialog-centered">
+                                <div class="modal-content rounded-4 border-0 shadow">
+                                    <div class="modal-header">
+                                        <h5 class="modal-title fw-bold">
+                                            <i class="fa-regular fa-calendar-check text-primary me-2"></i>{{ cell.day }} {{ selected_month_name }} {{ selected_year }} Özeti
+                                        </h5>
+                                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                                    </div>
+                                    <div class="modal-body">
+                                        {% if cell.recurring_list %}
+                                        <div class="mb-3">
+                                            <div class="small fw-bold text-muted mb-2">Planlanan Sabit Ödeme / Abonelikler:</div>
+                                            {% for rec_entry in cell.recurring_list %}
+                                            <div class="p-2 px-3 rounded-3 border mb-2 d-flex justify-content-between align-items-center wallet-item-row">
+                                                <div>
+                                                    <div class="fw-bold small">{{ rec_entry.item.title }}</div>
+                                                    <div class="text-muted" style="font-size:0.74rem;">{{ rec_entry.item.account.account_name }} • {{ rec_entry.item.amount|tr_currency }}</div>
+                                                </div>
+                                                {% if rec_entry.is_processed %}
+                                                    <span class="badge bg-success">Bu Ay İşlendi ✓</span>
+                                                {% else %}
+                                                    <form method="post" action="{% url 'recurring_apply' rec_entry.item.recurring_id %}">
+                                                        {% csrf_token %}
+                                                        <input type="hidden" name="month" value="{{ selected_month }}">
+                                                        <input type="hidden" name="year" value="{{ selected_year }}">
+                                                        <input type="hidden" name="next" value="calendar">
+                                                        <button type="submit" class="btn btn-sm btn-primary">Şimdi İşle</button>
+                                                    </form>
+                                                {% endif %}
+                                            </div>
+                                            {% endfor %}
+                                        </div>
+                                        {% endif %}
+
+                                        <div class="mb-3">
+                                            <div class="small fw-bold text-muted mb-2">Kaydedilen Finansal İşlemler ({{ cell.transactions|length }}):</div>
+                                            {% for tx in cell.transactions %}
+                                            <div class="p-2 px-3 rounded-3 border mb-2 d-flex justify-content-between align-items-center">
+                                                <div class="d-flex align-items-center gap-2">
+                                                    <span class="cat-icon-badge" style="width:30px;height:30px;font-size:0.75rem;background-color:{{ tx.category.color }};">
+                                                        <i class="fa-solid {{ tx.category.icon }}"></i>
+                                                    </span>
+                                                    <div>
+                                                        <div class="fw-bold small">{{ tx.note }}</div>
+                                                        <div class="text-muted" style="font-size:0.72rem;">{{ tx.category.category_name }} • {{ tx.account.account_name }}</div>
+                                                    </div>
+                                                </div>
+                                                <span class="fw-bold small {% if tx.category.type == 'Income' %}text-success{% else %}text-danger{% endif %}">
+                                                    {% if tx.category.type == 'Income' %}+{% else %}-{% endif %}{{ tx.amount|tr_currency }}
+                                                </span>
+                                            </div>
+                                            {% empty %}
+                                            <div class="text-muted small py-2">Bu tarihte henüz kayıtlı harcama veya gelir işlemi yok.</div>
+                                            {% endfor %}
+                                        </div>
+
+                                        <hr>
+                                        <div class="small fw-bold text-primary mb-2"><i class="fa-solid fa-plus-circle me-1"></i>{{ cell.day }} {{ selected_month_name }} Tarihine Hızlı İşlem Ekle:</div>
+                                        <form method="post" action="{% url 'transaction_create' %}">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="next" value="calendar">
+                                            <input type="hidden" name="transaction_date" value="{{ cell.date_iso }}">
+                                            <div class="row g-2 mb-2">
+                                                <div class="col-6">
+                                                    <select name="account_id" class="form-select form-select-sm" required>
+                                                        {% for acc in accounts %}
+                                                            <option value="{{ acc.account_id }}">{{ acc.account_name }}</option>
+                                                        {% endfor %}
+                                                    </select>
+                                                </div>
+                                                <div class="col-6">
+                                                    <select name="category_id" class="form-select form-select-sm" required>
+                                                        <optgroup label="Gider (-)">
+                                                            {% for cat in expense_categories %}
+                                                                <option value="{{ cat.category_id }}">{{ cat.category_name }}</option>
+                                                            {% endfor %}
+                                                        </optgroup>
+                                                        <optgroup label="Gelir (+)">
+                                                            {% for cat in income_categories %}
+                                                                <option value="{{ cat.category_id }}">{{ cat.category_name }}</option>
+                                                            {% endfor %}
+                                                        </optgroup>
+                                                    </select>
+                                                </div>
+                                            </div>
+                                            <div class="row g-2">
+                                                <div class="col-5">
+                                                    <input type="number" step="0.01" min="0.01" name="amount" class="form-control form-control-sm" placeholder="Tutar ({{ active_currency_symbol }})" required>
+                                                </div>
+                                                <div class="col-7">
+                                                    <div class="input-group input-group-sm">
+                                                        <input type="text" name="note" class="form-control" placeholder="Açıklama yazın..." required>
+                                                        <button type="submit" class="btn btn-primary">Ekle</button>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </form>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    {% endif %}
+                {% endfor %}
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endblock %}

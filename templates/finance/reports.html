@@ -1,0 +1,228 @@
+{% extends 'finance/base.html' %}
+{% load finance_tags %}
+
+{% block title %}Finansal Raporlar & Veritabanı Mimarisi | FinansTakip{% endblock %}
+{% block page_title %}Detaylı Finansal Analiz ve Sistem Mimarisi{% endblock %}
+{% block page_subtitle %}Harcama trendleri, kategori dağılım raporları ve CENG 371 5-Tablolu İlişkisel Veritabanı Şeması{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-end gap-2 mb-4 no-print">
+    <button type="button" onclick="copyFinancialSummary()" class="btn btn-outline-success btn-sm px-3 py-2 rounded-3 fw-semibold">
+        <i class="fa-brands fa-whatsapp me-1"></i> Finansal Özeti Metin Kopyala
+    </button>
+    <a href="{% url 'transactions_export_csv' %}" class="btn btn-outline-secondary btn-sm px-3 py-2 rounded-3">
+        <i class="fa-solid fa-file-csv me-1"></i> Tüm Verileri CSV İndir
+    </a>
+    <button onclick="window.print()" class="btn btn-primary btn-sm px-3 py-2 rounded-3">
+        <i class="fa-solid fa-print me-1"></i> Raporu Yazdır / PDF Kaydet
+    </button>
+</div>
+
+<!-- Cumulative Summary Strip -->
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <div class="stat-card">
+            <div class="text-muted small fw-semibold">Tüm Zamanlar Toplam Gelir</div>
+            <h3 class="fw-bold text-success mb-0 mt-1">+{{ total_income_all|tr_currency }}</h3>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="stat-card">
+            <div class="text-muted small fw-semibold">Tüm Zamanlar Toplam Gider</div>
+            <h3 class="fw-bold text-danger mb-0 mt-1">-{{ total_expense_all|tr_currency }}</h3>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="stat-card">
+            <div class="text-muted small fw-semibold">Net Birikim ({{ tx_total_count }} Kayıtlı İşlem)</div>
+            <h3 class="fw-bold text-primary mb-0 mt-1">{{ net_all|tr_currency }}</h3>
+        </div>
+    </div>
+</div>
+
+<!-- Daily Expense Line Chart & Category Breakdown Table -->
+<div class="row g-4 mb-4">
+    <div class="col-lg-6">
+        <div class="panel-card h-100">
+            <div class="panel-header">
+                <div>
+                    <h6 class="fw-bold mb-0"><i class="fa-solid fa-chart-line text-primary me-2"></i>{{ current_month_name }} {{ current_year }} Günlük Harcama Akışı</h6>
+                    <small class="text-muted">Gün bazında gerçekleşen gider hareketleri</small>
+                </div>
+            </div>
+            <div class="panel-body">
+                <div style="height: 290px;">
+                    <canvas id="dailyExpenseLineChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="panel-card h-100">
+            <div class="panel-header">
+                <div>
+                    <h6 class="fw-bold mb-0"><i class="fa-solid fa-ranking-star text-danger me-2"></i>En Çok Harcama Yapılan Kategoriler</h6>
+                    <small class="text-muted">Toplam gider içindeki yüzdesel pay ve işlem adetleri</small>
+                </div>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover mb-0">
+                    <thead class="table-light small text-muted">
+                        <tr>
+                            <th>Kategori</th>
+                            <th class="text-center">Adet</th>
+                            <th class="text-center">Pay (%)</th>
+                            <th class="text-end">Toplam Tutar</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in cat_breakdown %}
+                        <tr>
+                            <td>
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="cat-icon-badge" style="width:30px;height:30px;font-size:0.78rem;background-color:{{ item.category__color }};">
+                                        <i class="fa-solid {{ item.category__icon }}"></i>
+                                    </span>
+                                    <span class="fw-semibold small">{{ item.category__category_name }}</span>
+                                </div>
+                            </td>
+                            <td class="text-center small">{{ item.count }}</td>
+                            <td class="text-center" style="width:130px;">
+                                <div class="d-flex align-items-center gap-2">
+                                    <div class="progress flex-grow-1" style="height:6px;">
+                                        <div class="progress-bar bg-primary" style="width:{{ item.share }}%"></div>
+                                    </div>
+                                    <span class="small fw-bold">%{{ item.share }}</span>
+                                </div>
+                            </td>
+                            <td class="text-end fw-bold small text-danger">{{ item.total|tr_currency }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Relational Database Schema Live Verification Table (Matches Proposal Section 3 Table 2 & Figure 1) -->
+<div class="panel-card">
+    <div class="panel-header bg-light">
+        <div>
+            <h6 class="fw-bold mb-0"><i class="fa-solid fa-database text-primary me-2"></i>İlişkisel Veritabanı Mimarisi ve Canlı Tablo İstatistikleri (CENG 371 Proposal Bölüm 3)</h6>
+            <small class="text-muted">Bireysel proje gereksinimi olan 5 normalize ilişkisel tablo, birincil/yabancı anahtarlar ve canlı kayıt sayıları</small>
+        </div>
+        <span class="badge bg-success px-3 py-2">5 İlişkisel Tablo Aktif</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-bordered mb-0">
+            <thead class="table-light small text-uppercase text-muted">
+                <tr>
+                    <th>Tablo Adı (Table Name)</th>
+                    <th>Birincil Anahtar (PK)</th>
+                    <th>Yabancı Anahtar (FK) İlişkisi</th>
+                    <th>Sütunlar ve Açıklama</th>
+                    <th class="text-center">Canlı Kayıt Sayısı</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for tbl in db_tables_summary %}
+                <tr>
+                    <td class="fw-bold text-primary"><i class="fa-solid fa-table me-1"></i> {{ tbl.table_name }}</td>
+                    <td><code class="fw-bold text-dark">{{ tbl.pk }}</code></td>
+                    <td class="small"><code>{{ tbl.fk }}</code></td>
+                    <td class="small">
+                        <div class="fw-semibold text-dark">{{ tbl.fields }}</div>
+                        <div class="text-muted">{{ tbl.description }}</div>
+                    </td>
+                    <td class="text-center">
+                        <span class="badge bg-primary rounded-pill px-3 py-2">{{ tbl.record_count }} Kayıt</span>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+<!-- Engineering Architecture & Algorithm Documentation Card -->
+<div class="panel-card mt-4">
+    <div class="panel-header bg-light">
+        <div>
+            <h6 class="fw-bold mb-0"><i class="fa-solid fa-microchip text-primary me-2"></i>Sistem Algoritması, Güvenlik ve Yazılım Mimarisi (MVC / MVT)</h6>
+            <small class="text-muted">Finansal Sağlık Skoru hesaplama modeli ve veri güvenliği standartları</small>
+        </div>
+        <span class="badge bg-primary">CENG 371 Mimarisi</span>
+    </div>
+    <div class="panel-body">
+        <div class="row g-3 small">
+            <div class="col-md-4">
+                <div class="p-3 rounded-3 border h-100 wallet-item-row">
+                    <div class="fw-bold text-primary mb-1"><i class="fa-solid fa-calculator me-1"></i> Finansal Sağlık Algoritması (0–100)</div>
+                    <p class="text-muted mb-2">Kullanıcının finansal sağlık puanı 3 ağırlıklı metriğin toplamıyla gerçek zamanlı hesaplanır:</p>
+                    <code class="d-block p-2 rounded bg-light text-dark border">
+                        Skor = TasarrufGücü(40) + BütçeDisiplini(35) + BirikimHedefi(25)
+                    </code>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="p-3 rounded-3 border h-100 wallet-item-row">
+                    <div class="fw-bold text-success mb-1"><i class="fa-solid fa-lock me-1"></i> Veri Güvenliği & Kimlik Doğrulama</div>
+                    <p class="text-muted mb-0">
+                        Kullanıcı şifreleri düz metin olarak tutulmaz; <strong>PBKDF2-SHA256</strong> kriptografik özetleme (salted password hash) ile <code>Users.PasswordHash</code> sütununda saklanır ve CSRF korumalı oturumlarla doğrulanır.
+                    </p>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="p-3 rounded-3 border h-100 wallet-item-row">
+                    <div class="fw-bold text-info mb-1"><i class="fa-solid fa-arrows-rotate me-1"></i> Atomik Bakiye Senkronizasyonu</div>
+                    <p class="text-muted mb-0">
+                        Her işlem (Create/Update/Delete) <code>transaction.atomic()</code> bloğu içinde yürütülür ve <code>CurrentBalance = InitialBalance + Σ(Gelir) - Σ(Gider)</code> formülüyle veri tutarlılığı garanti edilir.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    function copyFinancialSummary() {
+        const text = `📊 *FinansTakip — Kişisel Finans Özeti*\n` +
+                     `• Tüm Zamanlar Gelir: +{{ total_income_all|tr_currency }}\n` +
+                     `• Tüm Zamanlar Gider: -{{ total_expense_all|tr_currency }}\n` +
+                     `• Net Birikim: {{ net_all|tr_currency }} ({{ tx_total_count }} İşlem)`;
+        navigator.clipboard.writeText(text).then(() => {
+            if (window.showFinanceToast) {
+                window.showFinanceToast('Finansal özet metni panoya kopyalandı! WhatsApp veya notlarınıza yapıştırabilirsiniz.', 'success', '📋 Panoya Kopyalandı');
+            }
+        });
+    }
+    const lineCtx = document.getElementById('dailyExpenseLineChart');
+    if (lineCtx) {
+        new Chart(lineCtx, {
+            type: 'line',
+            data: {
+                labels: {{ daily_labels_json|safe }},
+                datasets: [{
+                    label: 'Günlük Harcama (₺)',
+                    data: {{ daily_values_json|safe }},
+                    borderColor: '#2563eb',
+                    backgroundColor: 'rgba(37, 99, 235, 0.12)',
+                    fill: true,
+                    tension: 0.35,
+                    pointRadius: 3
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: { beginAtZero: true }
+                }
+            }
+        });
+    }
+</script>
+{% endblock %}

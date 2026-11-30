@@ -1,0 +1,970 @@
+{% extends 'finance/base.html' %}
+{% load finance_tags %}
+
+{% block title %}Özet Paneli | FinansTakip{% endblock %}
+{% block page_title %}Finansal Özet Paneli (Dashboard){% endblock %}
+{% block page_subtitle %}{{ selected_month_name }} {{ selected_year }} dönemi gelir, gider, bakiye ve bütçe analiziniz{% endblock %}
+
+{% block content %}
+<!-- Top Action & Period Filter Bar -->
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <form method="get" action="{% url 'dashboard' %}" class="d-flex align-items-center gap-2">
+        <div class="input-group input-group-sm shadow-sm">
+            <span class="input-group-text bg-white fw-semibold text-muted"><i class="fa-regular fa-calendar me-1"></i> Dönem:</span>
+            <select name="month" class="form-select fw-semibold" onchange="this.form.submit()">
+                {% for m_num, m_name in months_list %}
+                    <option value="{{ m_num }}" {% if m_num == selected_month %}selected{% endif %}>{{ m_name }}</option>
+                {% endfor %}
+            </select>
+            <select name="year" class="form-select fw-semibold" onchange="this.form.submit()">
+                {% for y in years_list %}
+                    <option value="{{ y }}" {% if y == selected_year %}selected{% endif %}>{{ y }}</option>
+                {% endfor %}
+            </select>
+        </div>
+    </form>
+
+    <div class="d-flex flex-wrap gap-2">
+        <button class="btn btn-success btn-sm px-3 py-2 rounded-3" data-bs-toggle="modal" data-bs-target="#quickIncomeModal">
+            <i class="fa-solid fa-circle-plus me-1"></i> Hızlı Gelir Ekle
+        </button>
+        <button class="btn btn-danger btn-sm px-3 py-2 rounded-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#quickExpenseModal">
+            <i class="fa-solid fa-circle-minus me-1"></i> Hızlı Gider Ekle
+        </button>
+        <button class="btn btn-outline-primary btn-sm px-3 py-2 rounded-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#dashboardTransferModal">
+            <i class="fa-solid fa-money-bill-transfer me-1"></i> Hesaplar Arası Transfer
+        </button>
+        <a href="{% url 'goals' %}" class="btn btn-primary btn-sm px-3 py-2 rounded-3">
+            <i class="fa-solid fa-piggy-bank me-1"></i> Birikim Kumbarası
+        </a>
+    </div>
+</div>
+
+<!-- System Budget Alerts (Proposal Table 1: system alerts when approaching/exceeding limits) -->
+{% if budget_alerts %}
+<div class="panel-card mb-4 border-warning border-opacity-50 budget-alert-banner" style="background:linear-gradient(90deg, #fffbeb 0%, #fef2f2 100%);">
+    <div class="p-3 px-4">
+        <div class="d-flex align-items-center justify-content-between mb-2 flex-wrap gap-2">
+            <div class="fw-bold text-dark d-flex align-items-center gap-2">
+                <i class="fa-solid fa-bell text-danger"></i>
+                <span>Akıllı Bütçe Uyarı Sistemi ({{ selected_month_name }} {{ selected_year }})</span>
+            </div>
+            <div class="d-flex align-items-center gap-3">
+                <button type="button" onclick="triggerBudgetAlertToasts(true)" class="btn btn-sm btn-outline-danger py-1 px-2 fw-semibold" style="font-size:0.78rem;">
+                    <i class="fa-solid fa-paper-plane me-1"></i> Bildirimleri Göster (Toast)
+                </button>
+                <a href="{% url 'budgets' %}?month={{ selected_month }}&year={{ selected_year }}" class="small fw-bold text-decoration-none">
+                    Tüm Bütçeleri Yönet <i class="fa-solid fa-arrow-right ms-1"></i>
+                </a>
+            </div>
+        </div>
+        <div class="row g-2">
+            {% for alert in budget_alerts %}
+            <div class="col-md-6">
+                <div class="p-2 px-3 rounded-3 bg-white border d-flex align-items-center justify-content-between shadow-sm">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge bg-{{ alert.level }}">{{ alert.badge_text }}</span>
+                        <span class="small fw-semibold text-dark">{{ alert.alert_msg }}</span>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- 4 Summary KPI Cards -->
+<div class="row g-3 mb-4">
+    <div class="col-sm-6 col-xl-3">
+        <div class="stat-card">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <div>
+                    <div class="text-muted small fw-semibold">Toplam Net Varlık (Bakiye)</div>
+                    <h3 class="fw-extrabold mb-0 mt-1 text-dark" style="font-weight:800;">{{ total_balance|tr_currency }}</h3>
+                </div>
+                <div class="stat-icon bg-primary bg-opacity-10 text-primary">
+                    <i class="fa-solid fa-Vault fa-wallet"></i>
+                </div>
+            </div>
+            <div class="small text-muted d-flex align-items-center justify-content-between mt-3 pt-2 border-top">
+                <span>{{ accounts.count }} Aktif Hesap / Cüzdan</span>
+                <a href="{% url 'accounts' %}" class="text-primary fw-semibold text-decoration-none">Detay <i class="fa-solid fa-angle-right"></i></a>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-sm-6 col-xl-3">
+        <div class="stat-card">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <div>
+                    <div class="text-muted small fw-semibold">{{ selected_month_name }} Ayı Toplam Gelir</div>
+                    <h3 class="fw-extrabold mb-0 mt-1 text-success" style="font-weight:800;">+{{ monthly_income|tr_currency }}</h3>
+                </div>
+                <div class="stat-icon bg-success bg-opacity-10 text-success">
+                    <i class="fa-solid fa-arrow-trend-up"></i>
+                </div>
+            </div>
+            <div class="small text-muted d-flex align-items-center justify-content-between mt-3 pt-2 border-top">
+                <span>Maaş, Burs & Ek Gelirler</span>
+                <a href="{% url 'transactions' %}?type=Income" class="text-success fw-semibold text-decoration-none">Gelirler <i class="fa-solid fa-angle-right"></i></a>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-sm-6 col-xl-3">
+        <div class="stat-card">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <div>
+                    <div class="text-muted small fw-semibold">{{ selected_month_name }} Ayı Toplam Gider</div>
+                    <h3 class="fw-extrabold mb-0 mt-1 text-danger" style="font-weight:800;">-{{ monthly_expense|tr_currency }}</h3>
+                </div>
+                <div class="stat-icon bg-danger bg-opacity-10 text-danger">
+                    <i class="fa-solid fa-arrow-trend-down"></i>
+                </div>
+            </div>
+            <div class="small text-muted d-flex align-items-center justify-content-between mt-3 pt-2 border-top">
+                <span>Bütçe Limiti: {{ total_budget_limit|tr_currency }}</span>
+                <a href="{% url 'transactions' %}?type=Expense" class="text-danger fw-semibold text-decoration-none">Giderler <i class="fa-solid fa-angle-right"></i></a>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-sm-6 col-xl-3">
+        <div class="stat-card">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <div>
+                    <div class="text-muted small fw-semibold">Net Nakit Akışı & Tasarruf</div>
+                    <h3 class="fw-extrabold mb-0 mt-1 {% if net_savings >= 0 %}text-primary{% else %}text-danger{% endif %}" style="font-weight:800;">
+                        {{ net_savings|tr_currency }}
+                    </h3>
+                </div>
+                <div class="stat-icon bg-info bg-opacity-10 text-info">
+                    <i class="fa-solid fa-piggy-bank"></i>
+                </div>
+            </div>
+            <div class="small text-muted d-flex align-items-center justify-content-between mt-3 pt-2 border-top">
+                <span>Tasarruf Oranı: <strong>%{{ savings_rate }}</strong></span>
+                <a href="{% url 'reports' %}" class="text-info fw-semibold text-decoration-none">Analiz <i class="fa-solid fa-angle-right"></i></a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Smart Financial Health Score (0-100) & Credit Card / Upcoming Bill Reminders Row -->
+<div class="row g-4 mb-4">
+    <!-- Left: 0-100 Akıllı Finansal Sağlık Skoru & Yapay Zeka Tavsiye Kartı -->
+    <div class="col-lg-7">
+        <div class="panel-card h-100">
+            <div class="panel-header">
+                <div>
+                    <h6 class="fw-bold mb-0"><i class="fa-solid fa-wand-magic-sparkles text-primary me-2"></i>Akıllı Finansal Sağlık Skoru & Tavsiye Asistanı</h6>
+                    <small class="text-muted">Tasarruf oranı, bütçe disiplini ve kumbara hedeflerinize göre gerçek zamanlı analiz</small>
+                </div>
+                <span class="badge bg-{{ financial_health.grade_color }} px-3 py-2 rounded-pill">
+                    {{ financial_health.score }} / 100 • {{ financial_health.grade_label }}
+                </span>
+            </div>
+            <div class="panel-body">
+                <div class="row align-items-center g-4">
+                    <!-- Circular Score Gauge & Sub-scores -->
+                    <div class="col-md-5 text-center border-end">
+                        <div class="mx-auto mb-3 d-flex flex-column align-items-center justify-content-center rounded-circle shadow-sm"
+                             style="width: 126px; height: 126px; border: 10px solid {% if financial_health.score >= 80 %}#10b981{% elif financial_health.score >= 60 %}#2563eb{% else %}#f59e0b{% endif %}; background: var(--subtle-bg);">
+                            <span class="display-6 fw-extrabold text-dark lh-1" style="font-weight:800;">{{ financial_health.score }}</span>
+                            <small class="text-muted fw-semibold" style="font-size:0.72rem;">/ 100 PUAN</small>
+                        </div>
+
+                        <div class="text-start small px-2">
+                            <div class="d-flex justify-content-between mb-1">
+                                <span class="text-muted">Tasarruf Gücü</span>
+                                <span class="fw-bold">{{ financial_health.savings_subscore }} / 40</span>
+                            </div>
+                            <div class="progress mb-2" style="height: 6px;">
+                                <div class="progress-bar bg-success" style="width: {% widthratio financial_health.savings_subscore 40 100 %}%"></div>
+                            </div>
+
+                            <div class="d-flex justify-content-between mb-1">
+                                <span class="text-muted">Bütçe Disiplini</span>
+                                <span class="fw-bold">{{ financial_health.budget_subscore }} / 35</span>
+                            </div>
+                            <div class="progress mb-2" style="height: 6px;">
+                                <div class="progress-bar bg-primary" style="width: {% widthratio financial_health.budget_subscore 35 100 %}%"></div>
+                            </div>
+
+                            <div class="d-flex justify-content-between mb-1">
+                                <span class="text-muted">Birikim Hedefi</span>
+                                <span class="fw-bold">{{ financial_health.goal_subscore }} / 25</span>
+                            </div>
+                            <div class="progress" style="height: 6px;">
+                                <div class="progress-bar bg-info" style="width: {% widthratio financial_health.goal_subscore 25 100 %}%"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Personalized Smart Recommendations -->
+                    <div class="col-md-7">
+                        <div class="small fw-bold text-muted text-uppercase mb-2" style="font-size:0.72rem;letter-spacing:0.05em;">
+                            <i class="fa-solid fa-lightbulb text-warning me-1"></i> Kişiselleştirilmiş Akıllı Öneriler
+                        </div>
+                        <div class="d-flex flex-column gap-2">
+                            {% for tip in financial_health.tips %}
+                            <div class="p-2 px-3 rounded-3 border wallet-item-row d-flex align-items-start gap-2">
+                                <div class="rounded-2 p-1 px-2 bg-{{ tip.color }} bg-opacity-10 text-{{ tip.color }} mt-1">
+                                    <i class="fa-solid {{ tip.icon }}"></i>
+                                </div>
+                                <div>
+                                    <div class="fw-bold small text-dark">{{ tip.title }}</div>
+                                    <div class="text-muted" style="font-size:0.76rem;line-height:1.35;">{{ tip.text }}</div>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right: Kredi Kartı / Borç Hatırlatıcı & Yaklaşan Ödeme Zamanlayıcısı -->
+    <div class="col-lg-5">
+        <div class="panel-card h-100">
+            <div class="panel-header">
+                <div>
+                    <h6 class="fw-bold mb-0"><i class="fa-solid fa-calendar-check text-danger me-2"></i>Kredi Kartı & Yaklaşan Ödeme Hatırlatıcı</h6>
+                    <small class="text-muted">Kart ekstre kesim tarihleri ve yaklaşan fatura/abonelik günleri</small>
+                </div>
+                <a href="{% url 'calendar' %}" class="btn btn-sm btn-outline-primary">
+                    <i class="fa-regular fa-calendar-days me-1"></i> Takvim
+                </a>
+            </div>
+            <div class="panel-body d-flex flex-column gap-3">
+                <!-- Credit Card Statement Reminder Box -->
+                {% for cc in payment_reminders.cc_reminders %}
+                <div class="p-3 rounded-3 border border-primary border-opacity-25" style="background: linear-gradient(135deg, rgba(124, 58, 237, 0.08) 0%, rgba(37, 99, 235, 0.06) 100%);">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="cat-icon-badge" style="width:34px;height:34px;background-color:{{ cc.account.color }};">
+                                <i class="fa-solid fa-credit-card"></i>
+                            </span>
+                            <div>
+                                <div class="fw-bold small text-dark">{{ cc.account.account_name }} Ekstre Hatırlatıcı</div>
+                                <div class="text-muted" style="font-size:0.72rem;">
+                                    Hesap Kesim: Her ayın {{ cc.statement_day }}'i • Son Ödeme: Ayın {{ cc.due_day }}'i
+                                </div>
+                            </div>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-primary py-1 px-2 fw-semibold" style="font-size:0.73rem;"
+                                data-bs-toggle="modal" data-bs-target="#dashboardTransferModal">
+                            Borç Öde
+                        </button>
+                    </div>
+                    <div class="d-flex justify-content-between small pt-2 border-top">
+                        <span class="text-muted">Bu Ayki Kart Harcaması: <strong class="text-danger">{{ cc.month_spent|tr_currency }}</strong></span>
+                        <span class="text-muted">Güncel Bakiye: <strong class="text-dark">{{ cc.account.current_balance|tr_currency }}</strong></span>
+                    </div>
+                </div>
+                {% endfor %}
+
+                <!-- Upcoming / Pending Monthly Bills Countdown -->
+                <div>
+                    <div class="small fw-bold text-muted mb-2" style="font-size:0.74rem;">
+                        <i class="fa-regular fa-clock text-warning me-1"></i> Yaklaşan / Bekleyen Aylık Ödemeler:
+                    </div>
+                    <div class="d-flex flex-column gap-2">
+                        {% for bill in payment_reminders.upcoming_bills|slice:":4" %}
+                        <div class="p-2 px-3 rounded-3 border wallet-item-row d-flex align-items-center justify-content-between">
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="badge bg-{{ bill.status_color }} bg-opacity-10 text-{{ bill.status_color }} border border-{{ bill.status_color }} border-opacity-25" style="font-size:0.7rem;">
+                                    {{ bill.status_badge }}
+                                </span>
+                                <div>
+                                    <div class="fw-bold small text-dark">{{ bill.recurring.title }}</div>
+                                    <div class="text-muted" style="font-size:0.71rem;">Her ayın {{ bill.recurring.day_of_month }}. günü • {{ bill.recurring.amount|tr_currency }}</div>
+                                </div>
+                            </div>
+                            {% if not bill.is_processed %}
+                            <form method="post" action="{% url 'recurring_apply' bill.recurring.recurring_id %}">
+                                {% csrf_token %}
+                                <input type="hidden" name="month" value="{{ selected_month }}">
+                                <input type="hidden" name="year" value="{{ selected_year }}">
+                                <input type="hidden" name="next" value="dashboard">
+                                <button type="submit" class="btn btn-sm btn-outline-primary py-0 px-2 fw-semibold" style="font-size:0.72rem;">
+                                    Öde / İşle
+                                </button>
+                            </form>
+                            {% endif %}
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Interactive Charts Row (Bar Chart & Pie/Doughnut Chart) -->
+<div class="row g-4 mb-4">
+    <div class="col-lg-7">
+        <div class="panel-card h-100">
+            <div class="panel-header">
+                <div>
+                    <h6 class="fw-bold mb-0"><i class="fa-solid fa-chart-column text-primary me-2"></i>Son 6 Ay Gelir ve Gider Karşılaştırması</h6>
+                    <small class="text-muted">Aylık nakit akışı ve harcama dengesi (Çubuk Grafiği)</small>
+                </div>
+                <span class="badge bg-primary bg-opacity-10 text-primary">6 Aylık Trend</span>
+            </div>
+            <div class="panel-body">
+                <div style="height: 295px;">
+                    <canvas id="incomeExpenseBarChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="panel-card h-100">
+            <div class="panel-header">
+                <div>
+                    <h6 class="fw-bold mb-0"><i class="fa-solid fa-chart-pie text-success me-2"></i>Kategori Bazlı Gider Dağılımı</h6>
+                    <small class="text-muted"><i class="fa-solid fa-hand-pointer text-primary me-1"></i>Ne harcadığınızı görmek için grafikteki dilime tıklayın</small>
+                </div>
+                <span class="badge bg-success bg-opacity-10 text-success">{{ expense_by_cat|length }} Kategori</span>
+            </div>
+            <div class="panel-body d-flex flex-column justify-content-between">
+                {% if expense_by_cat %}
+                <div style="height: 235px;">
+                    <canvas id="categoryPieChart"></canvas>
+                </div>
+                <div class="mt-3 pt-2 border-top">
+                    <div class="small text-muted fw-semibold mb-2">
+                        <i class="fa-solid fa-magnifying-glass-chart me-1 text-primary"></i>Kategori İçi Harcama Detayına Git:
+                    </div>
+                    <div class="d-flex flex-wrap gap-1">
+                        {% for cat in expense_by_cat %}
+                        <a href="{% url 'transactions' %}?category={{ cat.category__category_id }}&month={{ selected_month }}&year={{ selected_year }}#kategori-detay"
+                           class="badge text-decoration-none d-inline-flex align-items-center gap-1 px-2 py-1 border"
+                           style="background-color: {{ cat.category__color }}18; color: {{ cat.category__color }}; border-color: {{ cat.category__color }}40 !important; font-size: 0.74rem;"
+                           title="{{ cat.category__category_name }} içindeki harcamaları gör">
+                            <i class="fa-solid {{ cat.category__icon }}"></i>
+                            <span>{{ cat.category__category_name }}</span>
+                            <span class="fw-bold">({{ cat.total|tr_currency }})</span>
+                        </a>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% else %}
+                <div class="text-center py-5 text-muted">
+                    <i class="fa-solid fa-chart-pie fs-1 mb-2 opacity-25"></i>
+                    <p class="mb-0 small">Bu dönemde henüz gider işlemi kaydedilmemiş.</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Accounts / Wallets & Monthly Budgets Row -->
+<div class="row g-4 mb-4">
+    <!-- Left: Accounts / Wallets -->
+    <div class="col-lg-5">
+        <div class="panel-card h-100">
+            <div class="panel-header">
+                <div>
+                    <h6 class="fw-bold mb-0"><i class="fa-solid fa-wallet text-primary me-2"></i>Hesaplarım & Cüzdanlarım</h6>
+                    <small class="text-muted">Nakit, Banka ve Kredi Kartı bakiyeleri</small>
+                </div>
+                <a href="{% url 'accounts' %}" class="btn btn-sm btn-outline-primary">Tümünü Yönet</a>
+            </div>
+            <div class="panel-body">
+                <div class="d-flex flex-column gap-3">
+                    {% for acc in accounts %}
+                    <div class="p-3 rounded-3 border d-flex align-items-center justify-content-between wallet-item-row" style="background:#f8fafc;">
+                        <div class="d-flex align-items-center gap-3">
+                            <div class="cat-icon-badge" style="background-color: {{ acc.color }};">
+                                <i class="fa-solid {{ acc.icon }}"></i>
+                            </div>
+                            <div>
+                                <div class="fw-bold text-dark">{{ acc.account_name }}</div>
+                                <div class="text-muted" style="font-size:0.76rem;">
+                                    {{ acc.account_type }} • Başlangıç: {{ acc.initial_balance|tr_currency }}
+                                </div>
+                            </div>
+                        </div>
+                        <div class="text-end">
+                            <div class="fw-bold fs-6 {% if acc.current_balance >= 0 %}text-dark{% else %}text-danger{% endif %}">
+                                {{ acc.current_balance|tr_currency }}
+                            </div>
+                            <span class="badge bg-light text-secondary border" style="font-size:0.68rem;">Güncel Bakiye</span>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right: Monthly Budget Limits & Progress -->
+    <div class="col-lg-7">
+        <div class="panel-card h-100">
+            <div class="panel-header">
+                <div>
+                    <h6 class="fw-bold mb-0"><i class="fa-solid fa-bullseye text-warning me-2"></i>Aylık Kategori Bütçe Durumu ({{ selected_month_name }} {{ selected_year }})</h6>
+                    <small class="text-muted">Belirlenen harcama limitleri ve gerçekleşme oranları</small>
+                </div>
+                <a href="{% url 'budgets' %}?month={{ selected_month }}&year={{ selected_year }}" class="btn btn-sm btn-outline-primary">Bütçe Planla</a>
+            </div>
+            <div class="panel-body">
+                {% if budget_cards %}
+                <div class="row g-3">
+                    {% for item in budget_cards|slice:":6" %}
+                    <div class="col-md-6">
+                        <div class="p-3 rounded-3 border h-100">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="cat-icon-badge" style="width:30px;height:30px;font-size:0.8rem;background-color:{{ item.budget.category.color }};">
+                                        <i class="fa-solid {{ item.budget.category.icon }}"></i>
+                                    </span>
+                                    <span class="fw-bold small">{{ item.budget.category.category_name }}</span>
+                                </div>
+                                <span class="badge bg-{{ item.level }} bg-opacity-10 text-{{ item.level }} border border-{{ item.level }} border-opacity-25">
+                                    %{{ item.percentage }} • {{ item.badge_text }}
+                                </span>
+                            </div>
+                            <div class="progress mb-2" style="height: 8px;">
+                                <div class="progress-bar bg-{{ item.level }}" role="progressbar" style="width: {{ item.progress_width }}%"></div>
+                            </div>
+                            <div class="d-flex justify-content-between text-muted" style="font-size:0.75rem;">
+                                <span>Harcanan: <strong class="text-dark">{{ item.spent|tr_currency }}</strong></span>
+                                <span>Limit: <strong>{{ item.limit|tr_currency }}</strong></span>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="text-center py-4 text-muted">
+                    <p class="mb-2">Bu ay için henüz kategori bütçe limiti tanımlanmamış.</p>
+                    <a href="{% url 'budgets' %}" class="btn btn-sm btn-primary">İlk Bütçe Limitini Oluştur</a>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Savings Goals (Birikim Kumbarası) & Recurring Transactions / Subscriptions Row -->
+<div class="row g-4 mb-4">
+    <!-- Left: Tasarruf Hedefleri (Birikim Kumbarası) -->
+    <div class="col-lg-6">
+        <div class="panel-card h-100">
+            <div class="panel-header">
+                <div>
+                    <h6 class="fw-bold mb-0"><i class="fa-solid fa-piggy-bank text-success me-2"></i>Tasarruf Hedefleri (Birikim Kumbarası)</h6>
+                    <small class="text-muted">Hedeflerinize ulaşmak için birikim ilerlemeniz</small>
+                </div>
+                <a href="{% url 'goals' %}" class="btn btn-sm btn-outline-success fw-semibold">Kumbaraları Yönet</a>
+            </div>
+            <div class="panel-body">
+                <div class="d-flex flex-column gap-3">
+                    {% for goal in savings_goals %}
+                    <div class="p-3 rounded-3 border wallet-item-row">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="cat-icon-badge" style="width:36px;height:36px;background-color:{{ goal.color }};">
+                                    <i class="fa-solid {{ goal.icon }}"></i>
+                                </span>
+                                <div>
+                                    <div class="fw-bold small text-dark">{{ goal.goal_name }}</div>
+                                    <div class="text-muted" style="font-size:0.74rem;">
+                                        Biriken: <strong class="text-success">{{ goal.current_amount|tr_currency }}</strong> / Hedef: <strong>{{ goal.target_amount|tr_currency }}</strong>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25">
+                                    %{{ goal.percentage }}
+                                </span>
+                                <button type="button" class="btn btn-sm btn-success py-1 px-2" style="font-size:0.74rem;"
+                                        data-bs-toggle="modal" data-bs-target="#quickGoalAddModal{{ goal.goal_id }}" title="Kumbaraya Para Ekle">
+                                    <i class="fa-solid fa-plus"></i> Ekle
+                                </button>
+                            </div>
+                        </div>
+                        <div class="progress" style="height: 8px;">
+                            <div class="progress-bar" role="progressbar" style="width: {{ goal.progress_width }}%; background-color: {{ goal.color }};"></div>
+                        </div>
+                    </div>
+
+                    <!-- Quick Add to Piggy Bank Modal -->
+                    <div class="modal fade" id="quickGoalAddModal{{ goal.goal_id }}" tabindex="-1" aria-hidden="true">
+                        <div class="modal-dialog modal-dialog-centered">
+                            <div class="modal-content rounded-4 border-0 shadow">
+                                <div class="modal-header">
+                                    <h5 class="modal-title fw-bold"><i class="fa-solid fa-piggy-bank text-success me-2"></i>Kumbaraya Para Ekle: {{ goal.goal_name }}</h5>
+                                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                                </div>
+                                <form method="post" action="{% url 'goal_add_funds' goal.goal_id %}">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="next" value="dashboard">
+                                    <div class="modal-body">
+                                        <div class="mb-3">
+                                            <label class="form-label small fw-semibold">Eklenecek Birikim Tutarı ({{ active_currency_symbol }})</label>
+                                            <input type="number" step="0.01" min="1" name="amount" class="form-control" placeholder="Örn: 1500.00" required>
+                                        </div>
+                                        <div class="mb-2">
+                                            <label class="form-label small fw-semibold">Aktarılacak Kaynak Hesap (İsteğe Bağlı)</label>
+                                            <select name="from_account_id" class="form-select">
+                                                <option value="">Hesap bakiyesinden düşme (Sadece kumbarayı artır)</option>
+                                                {% for acc in accounts %}
+                                                    <option value="{{ acc.account_id }}">{{ acc.account_name }} ({{ acc.current_balance|tr_currency }})</option>
+                                                {% endfor %}
+                                            </select>
+                                            <div class="form-text small">Hesap seçerseniz tutar gider yazılmadan cüzdanınızdan kumbaraya aktarılır.</div>
+                                        </div>
+                                    </div>
+                                    <div class="modal-footer">
+                                        <button type="button" class="btn btn-light" data-bs-dismiss="modal">İptal</button>
+                                        <button type="submit" class="btn btn-success px-4">Kumbaraya Ekle</button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                    {% empty %}
+                    <div class="text-center py-4 text-muted small">
+                        Henüz tasarruf hedefi eklenmemiş. <a href="{% url 'goals' %}">İlk kumbaranı oluştur</a>.
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right: Sabit / Tekrarlanan İşlemler (Abonelikler - Tek Tıkla "Bu Aya İşle") -->
+    <div class="col-lg-6">
+        <div class="panel-card h-100">
+            <div class="panel-header">
+                <div>
+                    <h6 class="fw-bold mb-0"><i class="fa-solid fa-rotate text-primary me-2"></i>Sabit İşlemler & Abonelikler ({{ selected_month_name }})</h6>
+                    <small class="text-muted">Kira, burs, maaş ve dijital abonelikleri tek tıkla bu aya işleyin</small>
+                </div>
+                <div class="d-flex gap-2">
+                    {% if pending_recurring_count > 0 %}
+                    <form method="post" action="{% url 'recurring_apply_all' %}" class="d-inline">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="dashboard">
+                        <button type="submit" class="btn btn-sm btn-primary fw-semibold">
+                            <i class="fa-solid fa-bolt me-1"></i> Bekleyenleri İşle ({{ pending_recurring_count }})
+                        </button>
+                    </form>
+                    {% endif %}
+                    <a href="{% url 'recurring' %}" class="btn btn-sm btn-outline-primary">Tümü</a>
+                </div>
+            </div>
+            <div class="panel-body">
+                <div class="d-flex flex-column gap-2">
+                    {% for rec_entry in recurring_dashboard_list|slice:":6" %}
+                    {% with rec=rec_entry.item %}
+                    <div class="p-2 px-3 rounded-3 border d-flex align-items-center justify-content-between wallet-item-row">
+                        <div class="d-flex align-items-center gap-3">
+                            <span class="cat-icon-badge" style="width:34px;height:34px;font-size:0.85rem;background-color:{{ rec.category.color }};">
+                                <i class="fa-solid {{ rec.category.icon }}"></i>
+                            </span>
+                            <div>
+                                <div class="fw-bold small text-dark">{{ rec.title }}</div>
+                                <div class="text-muted" style="font-size:0.73rem;">
+                                    Her ayın {{ rec.day_of_month }}. günü • {{ rec.account.account_name }}
+                                </div>
+                            </div>
+                        </div>
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="fw-bold small {% if rec.category.type == 'Income' %}text-success{% else %}text-danger{% endif %}">
+                                {% if rec.category.type == 'Income' %}+{% else %}-{% endif %}{{ rec.amount|tr_currency }}
+                            </span>
+                            {% if rec_entry.is_processed %}
+                                <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-2 py-1" style="font-size:0.72rem;">
+                                    <i class="fa-solid fa-check me-1"></i> Bu Ay İşlendi
+                                </span>
+                            {% else %}
+                                <form method="post" action="{% url 'recurring_apply' rec.recurring_id %}" class="d-inline">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="month" value="{{ selected_month }}">
+                                    <input type="hidden" name="year" value="{{ selected_year }}">
+                                    <input type="hidden" name="next" value="dashboard">
+                                    <button type="submit" class="btn btn-sm btn-primary py-1 px-2 fw-semibold" style="font-size:0.73rem;">
+                                        <i class="fa-solid fa-bolt me-1"></i> Bu Aya İşle
+                                    </button>
+                                </form>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endwith %}
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Recent Transactions Table -->
+<div class="panel-card">
+    <div class="panel-header">
+        <div>
+            <h6 class="fw-bold mb-0"><i class="fa-solid fa-clock-rotate-left text-primary me-2"></i>Son Finansal İşlemler</h6>
+            <small class="text-muted">En son kaydedilen gelir ve gider hareketleri</small>
+        </div>
+        <a href="{% url 'transactions' %}" class="btn btn-sm btn-primary">Tüm İşlemleri Gör</a>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead class="table-light small text-uppercase text-muted">
+                <tr>
+                    <th>Tarih</th>
+                    <th>Kategori</th>
+                    <th>Açıklama / Not</th>
+                    <th>Hesap / Cüzdan</th>
+                    <th>Tür</th>
+                    <th class="text-end">Tutar</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for tx in recent_transactions %}
+                <tr>
+                    <td class="small fw-semibold text-muted">{{ tx.transaction_date|date:"d.m.Y" }}</td>
+                    <td>
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="cat-icon-badge" style="width:32px;height:32px;font-size:0.8rem;background-color:{{ tx.category.color }};">
+                                <i class="fa-solid {{ tx.category.icon }}"></i>
+                            </span>
+                            <span class="fw-semibold small">{{ tx.category.category_name }}</span>
+                        </div>
+                    </td>
+                    <td class="small">{{ tx.note }}</td>
+                    <td class="small">
+                        <span class="badge bg-light text-dark border">
+                            <i class="fa-solid {{ tx.account.icon }} me-1" style="color:{{ tx.account.color }};"></i>
+                            {{ tx.account.account_name }}
+                        </span>
+                    </td>
+                    <td>
+                        {% if tx.category.type == 'Income' %}
+                            <span class="badge bg-success bg-opacity-10 text-success">Gelir</span>
+                        {% else %}
+                            <span class="badge bg-danger bg-opacity-10 text-danger">Gider</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end fw-bold {% if tx.category.type == 'Income' %}text-success{% else %}text-danger{% endif %}">
+                        {% if tx.category.type == 'Income' %}+{% else %}-{% endif %}{{ tx.amount|tr_currency }}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="6" class="text-center py-4 text-muted">Henüz kayıtlı işlem bulunmuyor.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Quick Add Income Modal -->
+<div class="modal fade" id="quickIncomeModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-bottom-0 pb-0">
+                <h5 class="modal-title fw-bold text-success"><i class="fa-solid fa-circle-plus me-2"></i>Yeni Gelir İşlemi Ekle</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post" action="{% url 'transaction_create' %}">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="dashboard">
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Aktarılacak Hesap / Cüzdan</label>
+                        <select name="account_id" class="form-select" required>
+                            {% for acc in accounts %}
+                                <option value="{{ acc.account_id }}">{{ acc.account_name }} (Bakiye: {{ acc.current_balance|tr_currency }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Gelir Kategorisi</label>
+                        <select name="category_id" class="form-select" required>
+                            {% for cat in income_categories %}
+                                <option value="{{ cat.category_id }}">{{ cat.category_name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="row g-3 mb-3">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Tutar (₺)</label>
+                            <input type="number" step="0.01" min="0.01" name="amount" class="form-control" placeholder="Örn: 5000.00" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">İşlem Tarihi</label>
+                            <input type="date" name="transaction_date" class="form-control" value="{{ today_iso }}" required>
+                        </div>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Açıklama / Not</label>
+                        <input type="text" name="note" class="form-control" placeholder="Örn: Aylık Maaş / Burs Ödemesi" required>
+                    </div>
+                </div>
+                <div class="modal-footer border-top-0 pt-0">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">İptal</button>
+                    <button type="submit" class="btn btn-success px-4">Geliri Kaydet</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Quick Add Expense Modal -->
+<div class="modal fade" id="quickExpenseModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-bottom-0 pb-0">
+                <h5 class="modal-title fw-bold text-danger"><i class="fa-solid fa-circle-minus me-2"></i>Yeni Gider / Harcama Ekle</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post" action="{% url 'transaction_create' %}">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="dashboard">
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Ödeme Yapılan Hesap / Cüzdan</label>
+                        <select name="account_id" class="form-select" required>
+                            {% for acc in accounts %}
+                                <option value="{{ acc.account_id }}">{{ acc.account_name }} (Bakiye: {{ acc.current_balance|tr_currency }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Gider Kategorisi</label>
+                        <select name="category_id" class="form-select" required>
+                            {% for cat in expense_categories %}
+                                <option value="{{ cat.category_id }}">{{ cat.category_name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="row g-3 mb-3">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Tutar (₺)</label>
+                            <input type="number" step="0.01" min="0.01" name="amount" class="form-control" placeholder="Örn: 450.00" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">İşlem Tarihi</label>
+                            <input type="date" name="transaction_date" class="form-control" value="{{ today_iso }}" required>
+                        </div>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Açıklama / Not</label>
+                        <input type="text" name="note" class="form-control" placeholder="Örn: Market alışverişi / Fatura ödemesi" required>
+                    </div>
+                </div>
+                <div class="modal-footer border-top-0 pt-0">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">İptal</button>
+                    <button type="submit" class="btn btn-danger px-4 fw-semibold">Gideri Kaydet</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Dashboard Quick Transfer Between Accounts Modal -->
+<div class="modal fade" id="dashboardTransferModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-bottom-0 pb-0">
+                <h5 class="modal-title fw-bold text-primary"><i class="fa-solid fa-money-bill-transfer me-2"></i>Hesaplar Arası Bakiye Transferi</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post" action="{% url 'account_transfer' %}">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="dashboard">
+                <div class="modal-body">
+                    <div class="p-2 px-3 rounded-3 bg-primary bg-opacity-10 border border-primary border-opacity-25 small mb-3">
+                        <i class="fa-solid fa-circle-info text-primary me-1"></i>
+                        Hesaplar arası transferler <strong>gider veya gelir olarak sayılmaz</strong>; yalnızca iki cüzdan arasında bakiye aktarımı yapar.
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Gönderen Hesap / Cüzdan (Kaynak)</label>
+                        <select name="from_account_id" class="form-select" required>
+                            {% for acc in accounts %}
+                                <option value="{{ acc.account_id }}">{{ acc.account_name }} (Bakiye: {{ acc.current_balance|tr_currency }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Alıcı Hesap / Cüzdan (Hedef)</label>
+                        <select name="to_account_id" class="form-select" required>
+                            {% for acc in accounts %}
+                                <option value="{{ acc.account_id }}" {% if forloop.counter == 2 %}selected{% endif %}>{{ acc.account_name }} (Bakiye: {{ acc.current_balance|tr_currency }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Transfer Tutarı ({{ active_currency_symbol }})</label>
+                        <input type="number" step="0.01" min="0.01" name="amount" class="form-control" placeholder="Örn: 1000.00" required>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Transfer Notu (İsteğe Bağlı)</label>
+                        <input type="text" name="note" class="form-control" placeholder="Örn: ATM'den nakit cüzdana çekim">
+                    </div>
+                </div>
+                <div class="modal-footer border-top-0 pt-0">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">İptal</button>
+                    <button type="submit" class="btn btn-primary px-4">Transferi Tamamla</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    const activeCurrencySymbol = '{{ active_currency_symbol }}';
+
+    // Automatically show top-right toast alerts for budgets >= 80% once per session (or when button clicked)
+    const activeBudgetAlerts = [
+        {% for alert in budget_alerts %}
+        {
+            level: '{{ alert.level }}',
+            title: '{{ alert.budget.category.category_name }} — {{ alert.badge_text }} (%{{ alert.percentage }})',
+            msg: '{{ alert.alert_msg|escapejs }}'
+        }{% if not forloop.last %},{% endif %}
+        {% endfor %}
+    ];
+
+    function triggerBudgetAlertToasts(forceShow = false) {
+        if (!activeBudgetAlerts.length || !window.showFinanceToast) return;
+        const storageKey = 'finanstakip_budget_toasts_{{ selected_year }}_{{ selected_month }}';
+        if (!forceShow && sessionStorage.getItem(storageKey)) return;
+        sessionStorage.setItem(storageKey, '1');
+        activeBudgetAlerts.forEach((item, idx) => {
+            setTimeout(() => {
+                window.showFinanceToast(item.msg, item.level, item.title);
+            }, 350 * (idx + 1));
+        });
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+        triggerBudgetAlertToasts(false);
+    });
+
+    // 1. 6-Month Income vs Expense Bar Chart
+    const barCtx = document.getElementById('incomeExpenseBarChart');
+    if (barCtx) {
+        new Chart(barCtx, {
+            type: 'bar',
+            data: {
+                labels: {{ bar_labels_json|safe }},
+                datasets: [
+                    {
+                        label: 'Toplam Gelir (' + activeCurrencySymbol + ')',
+                        data: {{ bar_income_json|safe }},
+                        backgroundColor: 'rgba(16, 185, 129, 0.85)',
+                        borderRadius: 8,
+                        barPercentage: 0.65
+                    },
+                    {
+                        label: 'Toplam Gider (' + activeCurrencySymbol + ')',
+                        data: {{ bar_expense_json|safe }},
+                        backgroundColor: 'rgba(239, 68, 68, 0.85)',
+                        borderRadius: 8,
+                        barPercentage: 0.65
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'top' },
+                    tooltip: {
+                        callbacks: {
+                            label: function(ctx) {
+                                return ctx.dataset.label + ': ' + ctx.parsed.y.toLocaleString('tr-TR', {minimumFractionDigits: 2}) + ' ' + activeCurrencySymbol;
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        ticks: {
+                            callback: function(value) {
+                                return value.toLocaleString('tr-TR') + ' ' + activeCurrencySymbol;
+                            }
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    // 2. Category Expense Breakdown Doughnut/Pie Chart (Clickable drill-down to category transactions)
+    const pieCtx = document.getElementById('categoryPieChart');
+    const pieCategoryIds = {{ pie_cat_ids_json|safe }};
+    const selectedMonth = {{ selected_month }};
+    const selectedYear = {{ selected_year }};
+
+    function navigateToCategoryDetail(index) {
+        if (index !== undefined && index !== null && pieCategoryIds[index]) {
+            const catId = pieCategoryIds[index];
+            window.location.href = `{% url 'transactions' %}?category=${catId}&month=${selectedMonth}&year=${selectedYear}#kategori-detay`;
+        }
+    }
+
+    if (pieCtx) {
+        new Chart(pieCtx, {
+            type: 'doughnut',
+            data: {
+                labels: {{ pie_labels_json|safe }},
+                datasets: [{
+                    data: {{ pie_data_json|safe }},
+                    backgroundColor: {{ pie_colors_json|safe }},
+                    borderWidth: 2,
+                    hoverOffset: 10
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                cutout: '58%',
+                onHover: function(event, chartElements) {
+                    const target = event.native ? event.native.target : event.chart.canvas;
+                    target.style.cursor = chartElements.length ? 'pointer' : 'default';
+                },
+                onClick: function(event, elements) {
+                    if (elements && elements.length > 0) {
+                        const clickedIndex = elements[0].index;
+                        navigateToCategoryDetail(clickedIndex);
+                    }
+                },
+                plugins: {
+                    legend: {
+                        position: 'right',
+                        labels: { boxWidth: 12, font: { size: 11 } },
+                        onClick: function(e, legendItem, legend) {
+                            navigateToCategoryDetail(legendItem.index);
+                        }
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: function(ctx) {
+                                return ' ' + ctx.label + ': ' + ctx.parsed.toLocaleString('tr-TR', {minimumFractionDigits: 2}) + ' ' + activeCurrencySymbol;
+                            },
+                            afterLabel: function() {
+                                return ' 👉 Detayları görmek için tıklayın';
+                            }
+                        }
+                    }
+                }
+            }
+        });
+    }
+</script>
+{% endblock %}

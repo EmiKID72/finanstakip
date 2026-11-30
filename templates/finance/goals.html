@@ -1,0 +1,200 @@
+{% extends 'finance/base.html' %}
+{% load finance_tags %}
+
+{% block title %}Birikim Kumbarası & Tasarruf Hedefleri | FinansTakip{% endblock %}
+{% block page_title %}Tasarruf Hedefleri ve Birikim Kumbarası (SavingsGoals){% endblock %}
+{% block page_subtitle %}Yeni bilgisayar, tatil veya acil durum fonu hedeflerinizi belirleyin ve adım adım birikim yapın{% endblock %}
+
+{% block content %}
+<!-- Top Summary & Actions -->
+<div class="row g-3 mb-4 align-items-center">
+    <div class="col-md-3">
+        <div class="stat-card py-3">
+            <div class="text-muted small">Toplam Biriken Tutar</div>
+            <h4 class="fw-bold text-success mb-0">{{ total_saved|tr_currency }}</h4>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="stat-card py-3">
+            <div class="text-muted small">Toplam Hedef Tutar</div>
+            <h4 class="fw-bold text-primary mb-0">{{ total_target|tr_currency }}</h4>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="stat-card py-3">
+            <div class="text-muted small">Hedefe Kalan Fark</div>
+            <h4 class="fw-bold text-dark mb-0">{{ total_remaining|tr_currency }}</h4>
+        </div>
+    </div>
+    <div class="col-md-3 text-md-end">
+        <button class="btn btn-primary w-100 py-3 rounded-3 fw-bold" data-bs-toggle="modal" data-bs-target="#newGoalModal">
+            <i class="fa-solid fa-plus-circle me-1"></i> Yeni Birikim Hedefi Oluştur
+        </button>
+    </div>
+</div>
+
+<!-- Savings Goals Grid -->
+<div class="row g-4">
+    {% for goal in goals %}
+    <div class="col-md-6 col-xl-4">
+        <div class="panel-card h-100 d-flex flex-column justify-content-between">
+            <div class="p-4">
+                <div class="d-flex justify-content-between align-items-start mb-3">
+                    <div class="d-flex align-items-center gap-3">
+                        <div class="cat-icon-badge shadow-sm" style="width:48px;height:48px;font-size:1.25rem;background-color:{{ goal.color }};">
+                            <i class="fa-solid {{ goal.icon }}"></i>
+                        </div>
+                        <div>
+                            <h5 class="fw-bold mb-1 text-dark">{{ goal.goal_name }}</h5>
+                            {% if goal.target_date %}
+                                <span class="text-muted small"><i class="fa-regular fa-calendar me-1"></i>Hedef Tarih: {{ goal.target_date|date:"d.m.Y" }}</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <form method="post" action="{% url 'goal_delete' goal.goal_id %}" onsubmit="return confirm('Bu tasarruf hedefini silmek istediğinize emin misiniz?');">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-sm btn-light border text-danger" title="Hedefi Sil">
+                            <i class="fa-solid fa-trash"></i>
+                        </button>
+                    </form>
+                </div>
+
+                <div class="d-flex justify-content-between align-items-end mb-2">
+                    <div>
+                        <span class="text-muted small d-block">Mevcut Birikim</span>
+                        <span class="fs-4 fw-extrabold text-success" style="font-weight:800;">{{ goal.current_amount|tr_currency }}</span>
+                    </div>
+                    <div class="text-end">
+                        <span class="badge {% if goal.is_completed %}bg-success{% else %}bg-primary{% endif %} px-3 py-2 rounded-pill">
+                            {% if goal.is_completed %}<i class="fa-solid fa-trophy me-1"></i> Tamamlandı!{% else %}%{{ goal.percentage }} Tamamlandı{% endif %}
+                        </span>
+                    </div>
+                </div>
+
+                <div class="progress mb-3" style="height: 12px;">
+                    <div class="progress-bar progress-bar-striped progress-bar-animated"
+                         role="progressbar"
+                         style="width: {{ goal.progress_width }}%; background-color: {{ goal.color }};"></div>
+                </div>
+
+                <div class="d-flex justify-content-between small text-muted pt-2 border-top">
+                    <span>Hedef: <strong class="text-dark">{{ goal.target_amount|tr_currency }}</strong></span>
+                    <span>Kalan: <strong class="text-primary">{{ goal.remaining_amount|tr_currency }}</strong></span>
+                </div>
+            </div>
+
+            <div class="px-4 py-3 bg-light border-top d-flex justify-content-between align-items-center">
+                <small class="text-muted">Kumbara #{{ goal.goal_id }}</small>
+                <button class="btn btn-sm btn-success fw-semibold px-3" data-bs-toggle="modal" data-bs-target="#addGoalFundsModal{{ goal.goal_id }}">
+                    <i class="fa-solid fa-coins me-1"></i> Kumbaraya Para Ekle
+                </button>
+            </div>
+        </div>
+
+        <!-- Add Funds to Piggy Bank Modal -->
+        <div class="modal fade" id="addGoalFundsModal{{ goal.goal_id }}" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content rounded-4 border-0 shadow">
+                    <div class="modal-header">
+                        <h5 class="modal-title fw-bold"><i class="fa-solid fa-piggy-bank text-success me-2"></i>Kumbaraya Para Ekle: {{ goal.goal_name }}</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <form method="post" action="{% url 'goal_add_funds' goal.goal_id %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="goals">
+                        <div class="modal-body">
+                            <div class="mb-3">
+                                <label class="form-label small fw-semibold">Eklenecek Birikim Tutarı ({{ active_currency_symbol }})</label>
+                                <input type="number" step="0.01" min="1" name="amount" class="form-control" placeholder="Örn: 2000.00" required>
+                            </div>
+                            <div class="mb-2">
+                                <label class="form-label small fw-semibold">Aktarılacak Kaynak Hesap (İsteğe Bağlı)</label>
+                                <select name="from_account_id" class="form-select">
+                                    <option value="">Hesap bakiyesinden düşme (Sadece kumbarayı artır)</option>
+                                    {% for acc in accounts %}
+                                        <option value="{{ acc.account_id }}">{{ acc.account_name }} ({{ acc.current_balance|tr_currency }})</option>
+                                    {% endfor %}
+                                </select>
+                                <div class="form-text small">Cüzdan seçerseniz tutar gider olarak yazılmadan kumbaranıza aktarılır.</div>
+                            </div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-light" data-bs-dismiss="modal">İptal</button>
+                            <button type="submit" class="btn btn-success px-4">Birikimi Ekle</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% empty %}
+    <div class="col-12">
+        <div class="panel-card p-5 text-center text-muted">
+            <i class="fa-solid fa-piggy-bank fs-1 mb-3 opacity-25"></i>
+            <h6 class="fw-bold text-dark">Henüz Birikim Kumbarası Oluşturulmamış</h6>
+            <p class="small mb-3">Yeni bilgisayar, tatil veya acil durum fonu için ilk tasarruf hedefinizi oluşturun.</p>
+            <button class="btn btn-primary btn-sm px-3" data-bs-toggle="modal" data-bs-target="#newGoalModal">
+                İlk Kumbarayı Oluştur
+            </button>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<!-- Create New Goal Modal -->
+<div class="modal fade" id="newGoalModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold"><i class="fa-solid fa-piggy-bank text-primary me-2"></i>Yeni Tasarruf Hedefi (Kumbara) Oluştur</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post" action="{% url 'goal_create' %}">
+                {% csrf_token %}
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Hedef / Kumbara Adı</label>
+                        <input type="text" name="goal_name" class="form-control" placeholder="Örn: Yeni Bilgisayar, Yaz Tatili, Acil Durum Fonu..." required>
+                    </div>
+                    <div class="row g-3 mb-3">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Hedef Tutar ({{ active_currency_symbol }})</label>
+                            <input type="number" step="0.01" min="1" name="target_amount" class="form-control" placeholder="Örn: 35000.00" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Başlangıç Birikimi ({{ active_currency_symbol }})</label>
+                            <input type="number" step="0.01" min="0" name="current_amount" class="form-control" value="0.00">
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Hedeflenen Tarih (İsteğe Bağlı)</label>
+                        <input type="date" name="target_date" class="form-control">
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">İkon</label>
+                            <select name="icon" class="form-select">
+                                <option value="fa-laptop-code">Bilgisayar & Teknoloji</option>
+                                <option value="fa-shield-heart">Acil Durum Güvence Fonu</option>
+                                <option value="fa-umbrella-beach">Tatil & Seyahat</option>
+                                <option value="fa-car">Araç / Motosiklet</option>
+                                <option value="fa-house">Ev & Eşya</option>
+                                <option value="fa-graduation-cap">Eğitim & Kurs</option>
+                                <option value="fa-piggy-bank">Genel Kumbara</option>
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Renk</label>
+                            <input type="color" name="color" class="form-control form-control-color w-100" value="#10b981">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">İptal</button>
+                    <button type="submit" class="btn btn-primary px-4">Kumbarayı Oluştur</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

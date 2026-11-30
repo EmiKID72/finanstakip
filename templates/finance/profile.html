@@ -1,0 +1,125 @@
+{% extends 'finance/base.html' %}
+
+{% block title %}Profil & Güvenlik | FinansTakip{% endblock %}
+{% block page_title %}Kullanıcı Profili ve Güvenlik Ayarları (Users){% endblock %}
+{% block page_subtitle %}Kişisel hesap bilgilerinizi ve şifre güvenliğinizi yönetin{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+    <!-- User Summary Card -->
+    <div class="col-lg-4">
+        <div class="panel-card p-4 text-center">
+            <div class="user-avatar mx-auto mb-3 shadow" style="width:72px;height:72px;font-size:1.75rem;border-radius:18px;">
+                {{ current_user.initials }}
+            </div>
+            <h5 class="fw-bold mb-1">{{ current_user.full_name }}</h5>
+            <p class="text-muted small mb-3">{{ current_user.email }}</p>
+            <span class="badge bg-primary bg-opacity-10 text-primary px-3 py-2 mb-4">
+                Kullanıcı ID (UserID): #{{ current_user.user_id }}
+            </span>
+
+            <div class="row g-2 text-start border-top pt-3 small">
+                <div class="col-6">
+                    <div class="p-2 rounded bg-light">
+                        <div class="text-muted">Hesap / Cüzdan</div>
+                        <div class="fw-bold fs-6">{{ accounts_count }}</div>
+                    </div>
+                </div>
+                <div class="col-6">
+                    <div class="p-2 rounded bg-light">
+                        <div class="text-muted">Kategoriler</div>
+                        <div class="fw-bold fs-6">{{ categories_count }}</div>
+                    </div>
+                </div>
+                <div class="col-6">
+                    <div class="p-2 rounded bg-light">
+                        <div class="text-muted">Finansal İşlem</div>
+                        <div class="fw-bold fs-6">{{ transactions_count }}</div>
+                    </div>
+                </div>
+                <div class="col-6">
+                    <div class="p-2 rounded bg-light">
+                        <div class="text-muted">Bütçe Planı</div>
+                        <div class="fw-bold fs-6">{{ budgets_count }}</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Update Profile & Password Forms -->
+    <div class="col-lg-8">
+        <div class="panel-card mb-4">
+            <div class="panel-header">
+                <h6 class="fw-bold mb-0"><i class="fa-solid fa-coins text-warning me-2"></i>Para Birimi Tercihi (₺ / $ / €)</h6>
+            </div>
+            <div class="panel-body">
+                <p class="small text-muted mb-3">
+                    Tüm özet panellerinde, tablolarda, grafiklerde ve bütçe uyarılarında gösterilecek tercih edilen para birimi sembolünü seçin:
+                </p>
+                <div class="d-flex flex-wrap gap-2">
+                    {% for cur in available_currencies %}
+                    <a href="{% url 'set_currency' %}?currency={{ cur.code }}&next={% url 'profile' %}"
+                       class="btn {% if active_currency_code == cur.code %}btn-primary{% else %}btn-outline-secondary{% endif %} px-4 py-2 rounded-3 fw-semibold">
+                        <span class="fs-6 me-1">{{ cur.symbol }}</span> {{ cur.name }}
+                        {% if active_currency_code == cur.code %}
+                            <i class="fa-solid fa-circle-check ms-1"></i>
+                        {% endif %}
+                    </a>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <div class="panel-card mb-4">
+            <div class="panel-header">
+                <h6 class="fw-bold mb-0"><i class="fa-solid fa-user-pen text-primary me-2"></i>Profil Bilgilerini Güncelle</h6>
+            </div>
+            <div class="panel-body">
+                <form method="post" action="{% url 'profile' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="update_profile">
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Ad Soyad (FullName)</label>
+                            <input type="text" name="full_name" class="form-control" value="{{ current_user.full_name }}" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">E-posta Adresi (Email)</label>
+                            <input type="email" name="email" class="form-control" value="{{ current_user.email }}" required>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary px-4">Bilgilerimi Güncelle</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="panel-card">
+            <div class="panel-header">
+                <h6 class="fw-bold mb-0"><i class="fa-solid fa-shield-halved text-success me-2"></i>Şifre Değiştir (PBKDF2-SHA256 PasswordHash)</h6>
+            </div>
+            <div class="panel-body">
+                <form method="post" action="{% url 'profile' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="change_password">
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">Mevcut Şifre</label>
+                            <input type="password" name="current_password" class="form-control" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">Yeni Şifre</label>
+                            <input type="password" name="new_password" class="form-control" minlength="6" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">Yeni Şifre (Tekrar)</label>
+                            <input type="password" name="confirm_password" class="form-control" minlength="6" required>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-success px-4">Şifremi Güncelle</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

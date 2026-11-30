@@ -1,0 +1,275 @@
+{% extends 'finance/base.html' %}
+{% load finance_tags %}
+
+{% block title %}Hesaplarım & Cüzdanlar | FinansTakip{% endblock %}
+{% block page_title %}Hesap ve Cüzdan Yönetimi (Accounts){% endblock %}
+{% block page_subtitle %}Nakit, banka hesabı, kredi kartı ve birikim cüzdanlarınızı ayrı ayrı takip edin{% endblock %}
+
+{% block content %}
+<!-- Top Summary & Actions -->
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div class="d-flex flex-wrap gap-3">
+        <div class="px-3 py-2 bg-white rounded-3 border shadow-sm">
+            <span class="text-muted small d-block">Toplam Güncel Varlık</span>
+            <span class="fw-bold fs-5 text-primary">{{ total_assets|tr_currency }}</span>
+        </div>
+        <div class="px-3 py-2 bg-white rounded-3 border shadow-sm">
+            <span class="text-muted small d-block">Toplam Başlangıç Bakiyesi</span>
+            <span class="fw-bold fs-5 text-dark">{{ total_initial|tr_currency }}</span>
+        </div>
+        <div class="px-3 py-2 bg-white rounded-3 border shadow-sm">
+            <span class="text-muted small d-block">Net Bakiye Değişimi</span>
+            <span class="fw-bold fs-5 {% if net_change >= 0 %}text-success{% else %}text-danger{% endif %}">
+                {% if net_change >= 0 %}+{% endif %}{{ net_change|tr_currency }}
+            </span>
+        </div>
+    </div>
+
+    <div class="d-flex gap-2">
+        <button class="btn btn-outline-primary px-3 py-2 rounded-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#transferModal">
+            <i class="fa-solid fa-money-bill-transfer me-1"></i> Hesaplar Arası Transfer
+        </button>
+        <button class="btn btn-primary px-3 py-2 rounded-3" data-bs-toggle="modal" data-bs-target="#newAccountModal">
+            <i class="fa-solid fa-plus me-1"></i> Yeni Hesap / Cüzdan Ekle
+        </button>
+    </div>
+</div>
+
+<!-- Accounts Grid -->
+<div class="row g-4">
+    {% for item in account_cards %}
+    {% with acc=item.account %}
+    <div class="col-md-6 col-xl-4">
+        <div class="panel-card h-100 d-flex flex-column justify-content-between">
+            <div>
+                <div class="p-4 pb-3 border-bottom d-flex justify-content-between align-items-start" style="background: linear-gradient(135deg, {{ acc.color }}14 0%, #ffffff 100%);">
+                    <div class="d-flex align-items-center gap-3">
+                        <div class="cat-icon-badge shadow-sm" style="width:48px;height:48px;font-size:1.25rem;background-color:{{ acc.color }};">
+                            <i class="fa-solid {{ acc.icon }}"></i>
+                        </div>
+                        <div>
+                            <span class="badge bg-light text-secondary border mb-1">{{ acc.account_type }}</span>
+                            <h5 class="fw-bold mb-0 text-dark">{{ acc.account_name }}</h5>
+                        </div>
+                    </div>
+                    <div class="dropdown">
+                        <button class="btn btn-sm btn-light border" data-bs-toggle="dropdown">
+                            <i class="fa-solid fa-ellipsis-vertical"></i>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0">
+                            <li>
+                                <button class="dropdown-item small fw-semibold" data-bs-toggle="modal" data-bs-target="#editAccountModal{{ acc.account_id }}">
+                                    <i class="fa-solid fa-pen text-primary me-2"></i> Hesabı Düzenle
+                                </button>
+                            </li>
+                            <li>
+                                <a class="dropdown-item small fw-semibold" href="{% url 'transactions' %}?account={{ acc.account_id }}">
+                                    <i class="fa-solid fa-list text-info me-2"></i> Hesap Hareketlerini Gör
+                                </a>
+                            </li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li>
+                                <form method="post" action="{% url 'account_delete' acc.account_id %}" onsubmit="return confirm('Bu hesabı ve bağlı işlemlerini silmek istediğinize emin misiniz?');">
+                                    {% csrf_token %}
+                                    <button type="submit" class="dropdown-item small fw-semibold text-danger">
+                                        <i class="fa-solid fa-trash me-2"></i> Hesabı Sil
+                                    </button>
+                                </form>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+
+                <div class="p-4">
+                    <div class="mb-3">
+                        <div class="text-muted small">Güncel Bakiye (CurrentBalance)</div>
+                        <h3 class="fw-extrabold mb-0 {% if acc.current_balance >= 0 %}text-dark{% else %}text-danger{% endif %}" style="font-weight:800;">
+                            {{ acc.current_balance|tr_currency }}
+                        </h3>
+                    </div>
+
+                    <div class="row g-2 pt-3 border-top small">
+                        <div class="col-6">
+                            <div class="text-muted">Başlangıç Bakiyesi</div>
+                            <div class="fw-bold text-dark">{{ acc.initial_balance|tr_currency }}</div>
+                        </div>
+                        <div class="col-6 text-end">
+                            <div class="text-muted">İşlem Sayısı</div>
+                            <div class="fw-bold text-dark">{{ item.tx_count }} Hareket</div>
+                        </div>
+                        <div class="col-6 mt-2">
+                            <div class="text-muted">Toplam Giriş</div>
+                            <div class="fw-bold text-success">+{{ item.income_sum|tr_currency }}</div>
+                        </div>
+                        <div class="col-6 mt-2 text-end">
+                            <div class="text-muted">Toplam Çıkış</div>
+                            <div class="fw-bold text-danger">-{{ item.expense_sum|tr_currency }}</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="px-4 py-3 bg-light border-top d-flex justify-content-between align-items-center">
+                <small class="text-muted">Hesap ID: #{{ acc.account_id }}</small>
+                <a href="{% url 'transactions' %}?account={{ acc.account_id }}" class="btn btn-sm btn-outline-primary">
+                    Hareketler <i class="fa-solid fa-arrow-right ms-1"></i>
+                </a>
+            </div>
+        </div>
+
+        <!-- Edit Account Modal -->
+        <div class="modal fade" id="editAccountModal{{ acc.account_id }}" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content rounded-4 border-0 shadow">
+                    <div class="modal-header">
+                        <h5 class="modal-title fw-bold">Hesabı Düzenle: {{ acc.account_name }}</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <form method="post" action="{% url 'account_edit' acc.account_id %}">
+                        {% csrf_token %}
+                        <div class="modal-body">
+                            <div class="mb-3">
+                                <label class="form-label small fw-semibold">Hesap / Cüzdan Adı</label>
+                                <input type="text" name="account_name" class="form-control" value="{{ acc.account_name }}" required>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label small fw-semibold">Hesap Türü</label>
+                                <select name="account_type" class="form-select">
+                                    {% for val, label in account_types %}
+                                        <option value="{{ val }}" {% if acc.account_type == val %}selected{% endif %}>{{ label }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label small fw-semibold">Başlangıç Bakiyesi (₺)</label>
+                                <input type="number" step="0.01" name="initial_balance" class="form-control" value="{{ acc.initial_balance|stringformat:'.2f' }}" required>
+                                <div class="form-text small">Güncel bakiye, başlangıç bakiyesi ve işlemlere göre otomatik hesaplanır.</div>
+                            </div>
+                            <div class="row g-3">
+                                <div class="col-6">
+                                    <label class="form-label small fw-semibold">İkon</label>
+                                    <select name="icon" class="form-select">
+                                        <option value="fa-wallet" {% if acc.icon == 'fa-wallet' %}selected{% endif %}>Cüzdan</option>
+                                        <option value="fa-building-columns" {% if acc.icon == 'fa-building-columns' %}selected{% endif %}>Banka</option>
+                                        <option value="fa-credit-card" {% if acc.icon == 'fa-credit-card' %}selected{% endif %}>Kredi Kartı</option>
+                                        <option value="fa-piggy-bank" {% if acc.icon == 'fa-piggy-bank' %}selected{% endif %}>Kumbara / Birikim</option>
+                                        <option value="fa-coins" {% if acc.icon == 'fa-coins' %}selected{% endif %}>Altın / Yatırım</option>
+                                    </select>
+                                </div>
+                                <div class="col-6">
+                                    <label class="form-label small fw-semibold">Kart Rengi</label>
+                                    <input type="color" name="color" class="form-control form-control-color w-100" value="{{ acc.color }}">
+                                </div>
+                            </div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-light" data-bs-dismiss="modal">İptal</button>
+                            <button type="submit" class="btn btn-primary">Kaydet</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endwith %}
+    {% endfor %}
+</div>
+
+<!-- New Account Modal -->
+<div class="modal fade" id="newAccountModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold"><i class="fa-solid fa-wallet text-primary me-2"></i>Yeni Hesap / Cüzdan Oluştur</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post" action="{% url 'account_create' %}">
+                {% csrf_token %}
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Hesap / Cüzdan Adı</label>
+                        <input type="text" name="account_name" class="form-control" placeholder="Örn: İş Bankası Maaş Hesabı, Nakit Cüzdan..." required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Hesap Türü</label>
+                        <select name="account_type" class="form-select">
+                            {% for val, label in account_types %}
+                                <option value="{{ val }}">{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Başlangıç Bakiyesi (₺)</label>
+                        <input type="number" step="0.01" name="initial_balance" class="form-control" value="0.00" required>
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">İkon Seçimi</label>
+                            <select name="icon" class="form-select">
+                                <option value="fa-building-columns">Banka Hesabı</option>
+                                <option value="fa-wallet">Nakit Cüzdan</option>
+                                <option value="fa-credit-card">Kredi Kartı</option>
+                                <option value="fa-piggy-bank">Birikim / Kumbara</option>
+                                <option value="fa-coins">Altın / Yatırım</option>
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Renk</label>
+                            <input type="color" name="color" class="form-control form-control-color w-100" value="#2563eb">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">İptal</button>
+                    <button type="submit" class="btn btn-primary px-4">Hesabı Oluştur</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Transfer Between Accounts Modal -->
+<div class="modal fade" id="transferModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold"><i class="fa-solid fa-money-bill-transfer text-primary me-2"></i>Hesaplar Arası Para Transferi</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post" action="{% url 'account_transfer' %}">
+                {% csrf_token %}
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Gönderen Hesap (Kaynak)</label>
+                        <select name="from_account_id" class="form-select" required>
+                            {% for acc in accounts %}
+                                <option value="{{ acc.account_id }}">{{ acc.account_name }} (Bakiye: {{ acc.current_balance|tr_currency }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Alıcı Hesap (Hedef)</label>
+                        <select name="to_account_id" class="form-select" required>
+                            {% for acc in accounts %}
+                                <option value="{{ acc.account_id }}" {% if forloop.counter == 2 %}selected{% endif %}>{{ acc.account_name }} (Bakiye: {{ acc.current_balance|tr_currency }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Transfer Tutarı (₺)</label>
+                        <input type="number" step="0.01" min="0.01" name="amount" class="form-control" placeholder="Örn: 1000.00" required>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Transfer Notu (İsteğe Bağlı)</label>
+                        <input type="text" name="note" class="form-control" placeholder="Örn: ATM nakit çekim / Kart borcu ödeme">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">İptal</button>
+                    <button type="submit" class="btn btn-primary px-4">Transferi Gerçekleştir</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
