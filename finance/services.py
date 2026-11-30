@@ -68,15 +68,27 @@ def setup_new_user_defaults(user: User) -> None:
 
 def ensure_demo_user_seeded() -> User:
     """
-    Creates or refreshes the demo account (Emir Kıdır - emir@sbtu.edu.tr / demo1234)
+    Creates or refreshes the demo account (Demo Kullanıcı - admin@finanstakip.xyz / demo1234)
     with rich 6-month transactions, multiple accounts, categories, and monthly budgets.
     """
-    email = 'emir@sbtu.edu.tr'
+    email = 'admin@finanstakip.xyz'
+    old_user = User.objects.filter(email='emir@sbtu.edu.tr').first()
+    if old_user:
+        if not User.objects.filter(email=email).exists():
+            old_user.full_name = 'Demo Kullanıcı'
+            old_user.email = email
+            old_user.save(update_fields=['full_name', 'email'])
+        else:
+            old_user.delete()
+
     user = User.objects.filter(email=email).first()
     if not user:
-        user = User(full_name='Emir Kıdır', email=email)
+        user = User(full_name='Demo Kullanıcı', email=email)
         user.set_password('demo1234')
         user.save()
+    elif user.full_name != 'Demo Kullanıcı':
+        user.full_name = 'Demo Kullanıcı'
+        user.save(update_fields=['full_name'])
 
     # Create categories if missing
     cat_map = {}

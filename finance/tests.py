@@ -13,7 +13,7 @@ class FinanceSystemTests(TestCase):
 
     def setUp(self):
         self.client = Client()
-        self.user = User(full_name='Emir Kıdır', email='test@sbtu.edu.tr')
+        self.user = User(full_name='Demo Kullanıcı', email='test@finanstakip.xyz')
         self.user.set_password('test1234')
         self.user.save()
 

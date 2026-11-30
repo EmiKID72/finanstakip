@@ -3,7 +3,7 @@ from finance.services import ensure_demo_user_seeded
 
 
 class Command(BaseCommand):
-    help = 'Seeds the database with the demo user (Emir Kıdır) and realistic 6-month Turkish finance data across all 5 tables.'
+    help = 'Seeds the database with the demo user (Demo Kullanıcı) and realistic 6-month Turkish finance data.'
 
     def handle(self, *args, **options):
         user = ensure_demo_user_seeded()

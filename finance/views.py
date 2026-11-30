@@ -193,8 +193,9 @@ def logout_view(request):
 @login_required_custom
 def dashboard_view(request):
     user = request.finance_user
-    if user.email == 'emir@sbtu.edu.tr':
-        ensure_demo_user_seeded()
+    if user.email in ('admin@finanstakip.xyz', 'emir@sbtu.edu.tr'):
+        user = ensure_demo_user_seeded()
+        request.finance_user = user
     today = date.today()
 
     selected_month = int(request.GET.get('month', today.month))
