@@ -1,9 +1,9 @@
 {% extends 'finance/base.html' %}
 {% load finance_tags %}
 
-{% block title %}Finansal Raporlar & Veritabanı Mimarisi | FinansTakip{% endblock %}
+{% block title %}Finansal Raporlar & Sistem Mimarisi | FinansTakip{% endblock %}
 {% block page_title %}Detaylı Finansal Analiz ve Sistem Mimarisi{% endblock %}
-{% block page_subtitle %}Harcama trendleri, kategori dağılım raporları ve CENG 371 5-Tablolu İlişkisel Veritabanı Şeması{% endblock %}
+{% block page_subtitle %}Harcama trendleri, kategori dağılım raporları ve veritabanı kayıt istatistikleri{% endblock %}
 
 {% block content %}
 <div class="d-flex flex-wrap justify-content-end gap-2 mb-4 no-print">
@@ -106,14 +106,14 @@
     </div>
 </div>
 
-<!-- Relational Database Schema Live Verification Table (Matches Proposal Section 3 Table 2 & Figure 1) -->
+<!-- Relational Database Schema Live Verification Table -->
 <div class="panel-card">
     <div class="panel-header bg-light">
         <div>
-            <h6 class="fw-bold mb-0"><i class="fa-solid fa-database text-primary me-2"></i>İlişkisel Veritabanı Mimarisi ve Canlı Tablo İstatistikleri (CENG 371 Proposal Bölüm 3)</h6>
-            <small class="text-muted">Bireysel proje gereksinimi olan 5 normalize ilişkisel tablo, birincil/yabancı anahtarlar ve canlı kayıt sayıları</small>
+            <h6 class="fw-bold mb-0"><i class="fa-solid fa-database text-primary me-2"></i>İlişkisel Veritabanı Mimarisi ve Canlı Tablo İstatistikleri</h6>
+            <small class="text-muted">Normalize ilişkisel veri tabloları, birincil/yabancı anahtarlar ve canlı kayıt sayıları</small>
         </div>
-        <span class="badge bg-success px-3 py-2">5 İlişkisel Tablo Aktif</span>
+        <span class="badge bg-success px-3 py-2">İlişkisel Veritabanı Aktif</span>
     </div>
     <div class="table-responsive">
         <table class="table table-bordered mb-0">
@@ -152,7 +152,7 @@
             <h6 class="fw-bold mb-0"><i class="fa-solid fa-microchip text-primary me-2"></i>Sistem Algoritması, Güvenlik ve Yazılım Mimarisi (MVC / MVT)</h6>
             <small class="text-muted">Finansal Sağlık Skoru hesaplama modeli ve veri güvenliği standartları</small>
         </div>
-        <span class="badge bg-primary">CENG 371 Mimarisi</span>
+        <span class="badge bg-primary">Sistem Mimarisi</span>
     </div>
     <div class="panel-body">
         <div class="row g-3 small">
