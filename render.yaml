@@ -1,8 +1,9 @@
 services:
   - type: web
-    name: finanstakip-ceng371
+    name: finanstakip
     runtime: python
-    buildCommand: "./build.sh"
+    plan: free
+    buildCommand: "pip install -r requirements.txt && python manage.py collectstatic --no-input && python manage.py migrate && python manage.py seed_demo"
     startCommand: "gunicorn config.wsgi:application"
     envVars:
       - key: PYTHON_VERSION
