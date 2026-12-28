@@ -17,12 +17,13 @@ from django.contrib.auth.hashers import make_password, check_password
 class User(models.Model):
     """
     Table 1: Users
-    Stores system users' credentials and profile information.
+    Stores system users' credentials (Argon2id hashed) and profile information.
     """
     user_id = models.AutoField(primary_key=True, db_column='UserID')
     full_name = models.CharField(max_length=150, db_column='FullName', verbose_name='Ad Soyad')
     email = models.EmailField(max_length=180, unique=True, db_column='Email', verbose_name='E-posta Adresi')
-    password_hash = models.CharField(max_length=255, db_column='PasswordHash', verbose_name='Şifre Özeti (Hash)')
+    password_hash = models.CharField(max_length=255, db_column='PasswordHash', verbose_name='Şifre Özeti (Argon2id Hash)')
+    consent_accepted = models.BooleanField(default=False, db_column='ConsentAccepted', verbose_name='KVKK / Gizlilik Onayı')
     created_at = models.DateTimeField(auto_now_add=True, db_column='CreatedAt', verbose_name='Kayıt Tarihi')
 
     class Meta:
@@ -35,7 +36,18 @@ class User(models.Model):
         self.password_hash = make_password(raw_password)
 
     def verify_password(self, raw_password: str) -> bool:
-        return check_password(raw_password, self.password_hash)
+        def _upgrade(raw_pw: str) -> None:
+            self.set_password(raw_pw)
+            self.save(update_fields=['password_hash'])
+        return check_password(raw_password, self.password_hash, setter=_upgrade)
+
+    @property
+    def hash_algorithm_label(self) -> str:
+        if self.password_hash.startswith('argon2'):
+            return 'Argon2id (OWASP Recommended)'
+        if self.password_hash.startswith('pbkdf2_sha256'):
+            return 'PBKDF2-SHA256 (Auto-Upgrades to Argon2id)'
+        return 'Salted Cryptographic Hash'
 
     @property
     def initials(self) -> str:

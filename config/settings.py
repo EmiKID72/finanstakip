@@ -1,23 +1,29 @@
 """
 Django settings for Personal Finance and Expense Tracking Web Application (FinansTakip).
-CENG 371 - Software Engineering Term Project
-Student: Emir Kıdır (230201056)
+Implements Secrets Isolation (.env / environment variables — zero hardcoded secrets),
+Argon2id Password Hashing, and PII-Masked Structured Logging.
 """
 
 import os
+import secrets
 from pathlib import Path
 from urllib.parse import urlparse
 
+from .env_loader import load_dotenv_file
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = os.environ.get(
-    'DJANGO_SECRET_KEY',
-    'django-insecure-ceng371-finanstakip-emir-kidir-230201056-secret-key-2026'
-)
+# Load secrets from .env (excluded from Git via .gitignore)
+load_dotenv_file(BASE_DIR / '.env')
 
-DEBUG = os.environ.get('DJANGO_DEBUG', 'True').lower() in ('true', '1', 'yes')
+# Secrets Isolation: strictly loaded from environment variable; ephemeral runtime fallback for tests
+SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY')
+if not SECRET_KEY:
+    SECRET_KEY = secrets.token_urlsafe(50)
 
-ALLOWED_HOSTS = ['*']
+DEBUG = os.environ.get('DJANGO_DEBUG', 'False').lower() in ('true', '1', 'yes')
+
+ALLOWED_HOSTS = os.environ.get('DJANGO_ALLOWED_HOSTS', '*').split(',')
 
 CSRF_TRUSTED_ORIGINS = [
     'http://localhost:8000',
@@ -26,10 +32,6 @@ CSRF_TRUSTED_ORIGINS = [
     'https://www.finanstakip.xyz',
     'http://finanstakip.xyz',
     'http://www.finanstakip.xyz',
-    'https://finanstakip.online',
-    'https://www.finanstakip.online',
-    'http://finanstakip.online',
-    'http://www.finanstakip.online',
     'https://*.xyz',
     'https://*.online',
     'https://*.onrender.com',
@@ -89,8 +91,7 @@ TEMPLATES = [
 WSGI_APPLICATION = 'config.wsgi.application'
 
 # Relational Database Configuration
-# Supports PostgreSQL / MySQL via DATABASE_URL in production (Render, Heroku, Railway)
-# and SQLite out-of-the-box for instant local execution.
+# Supports PostgreSQL / MySQL via DATABASE_URL in production and SQLite locally
 DATABASE_URL = os.environ.get('DATABASE_URL')
 
 if DATABASE_URL:
@@ -118,10 +119,67 @@ else:
         }
     }
 
+# Cryptographic Password Hashing (Section 2.3 — Argon2id Primary Hasher)
+PASSWORD_HASHERS = [
+    'django.contrib.auth.hashers.Argon2PasswordHasher',
+    'django.contrib.auth.hashers.PBKDF2PasswordHasher',
+    'django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher',
+]
+
 AUTH_PASSWORD_VALIDATORS = [
     {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},
     {'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator'},
 ]
+
+# Session & HTTP Security Hardening
+SESSION_COOKIE_HTTPONLY = True
+CSRF_COOKIE_HTTPONLY = True
+X_FRAME_OPTIONS = 'DENY'
+SECURE_CONTENT_TYPE_NOSNIFF = True
+
+# External Exchange Rate API Settings (loaded from .env)
+EXCHANGE_RATE_API_URL = os.environ.get(
+    'EXCHANGE_RATE_API_URL',
+    'https://open.er-api.com/v6/latest/TRY'
+)
+EXCHANGE_RATE_API_TIMEOUT = float(os.environ.get('EXCHANGE_RATE_API_TIMEOUT', '2.0'))
+
+# Silent Structured Logging with PII Masking (Section 2.2 & 2.3)
+LOGS_DIR = BASE_DIR / 'logs'
+LOGS_DIR.mkdir(parents=True, exist_ok=True)
+
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'filters': {
+        'pii_mask': {
+            '()': 'finance.logging_utils.PIIMaskingFilter',
+        },
+    },
+    'formatters': {
+        'structured': {
+            'format': '[{asctime}] {levelname} | {name} | {message}',
+            'style': '{',
+        },
+    },
+    'handlers': {
+        'file_safe': {
+            'level': 'INFO',
+            'class': 'logging.FileHandler',
+            'filename': str(LOGS_DIR / 'app_security_safety.log'),
+            'encoding': 'utf-8',
+            'formatter': 'structured',
+            'filters': ['pii_mask'],
+        },
+    },
+    'loggers': {
+        'finance': {
+            'handlers': ['file_safe'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+    },
+}
 
 LANGUAGE_CODE = 'tr-tr'
 TIME_ZONE = 'Europe/Istanbul'

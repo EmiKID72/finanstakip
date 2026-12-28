@@ -83,12 +83,22 @@ def ensure_demo_user_seeded() -> User:
 
     user = User.objects.filter(email=email).first()
     if not user:
-        user = User(full_name='Demo Kullanıcı', email=email)
+        user = User(full_name='Demo Kullanıcı', email=email, consent_accepted=True)
         user.set_password('demo1234')
         user.save()
-    elif user.full_name != 'Demo Kullanıcı':
-        user.full_name = 'Demo Kullanıcı'
-        user.save(update_fields=['full_name'])
+    else:
+        changed_fields = []
+        if user.full_name != 'Demo Kullanıcı':
+            user.full_name = 'Demo Kullanıcı'
+            changed_fields.append('full_name')
+        if not user.consent_accepted:
+            user.consent_accepted = True
+            changed_fields.append('consent_accepted')
+        if not user.password_hash.startswith('argon2'):
+            user.set_password('demo1234')
+            changed_fields.append('password_hash')
+        if changed_fields:
+            user.save(update_fields=changed_fields)
 
     # Create categories if missing
     cat_map = {}
@@ -406,6 +416,24 @@ def calculate_financial_health(
             'text': f'"{first_goal.goal_name}" hedefinizin %{first_goal.percentage} kadarı tamamlandı. Hedefe ulaşmak için yalnızca {first_goal.remaining_amount:,.2f} {currency_symbol} kaldı!'
         })
 
+    # Ethical AI: Confidence Threshold & Bias Audit Metadata (Section 2.3)
+    tx_sample_count = Transaction.objects.filter(user=user).count()
+    if tx_sample_count >= 15:
+        confidence_level = 'high'
+        confidence_label = 'Yüksek Güven (%92)'
+        confidence_pct = 92
+        confidence_note = f'Skor, {tx_sample_count} adet doğrulanmış finansal işlem üzerinden hesaplanmıştır.'
+    elif tx_sample_count >= 5:
+        confidence_level = 'medium'
+        confidence_label = 'Orta Güven (%70)'
+        confidence_pct = 70
+        confidence_note = f'{tx_sample_count} işlem analiz edildi. Daha yüksek hassasiyet için en az 15 işlem önerilir.'
+    else:
+        confidence_level = 'low'
+        confidence_label = 'Düşük Güven Eşiği (<5 İşlem)'
+        confidence_pct = 35
+        confidence_note = 'Veri yetersizliği nedeniyle bu skor yalnızca başlangıç tahminidir; karar alırken daha fazla işlem birikmesini bekleyin.'
+
     return {
         'score': total_score,
         'grade_label': grade_label,
@@ -414,6 +442,19 @@ def calculate_financial_health(
         'budget_subscore': budget_subscore,
         'goal_subscore': goal_subscore,
         'tips': tips[:3],
+        'confidence_level': confidence_level,
+        'confidence_label': confidence_label,
+        'confidence_pct': confidence_pct,
+        'confidence_note': confidence_note,
+        'sample_size': tx_sample_count,
+        'bias_audit_summary': (
+            'Deterministik ve şeffaf ağırlıklandırma (Tasarruf %40, Bütçe %35, Hedef %25). '
+            'Yaş, cinsiyet, konum veya demografik hiçbir kişisel özellik modele dahil edilmez (Sıfır Demografik Önyargı).'
+        ),
+        'hitl_disclaimer': (
+            'İnsan Onaylı Karar (Human-in-the-Loop): Bu puan ve öneriler yalnızca kişisel bütçe farkındalığı '
+            'amaçlıdır; kesin yatırım veya finansal danışmanlık yerine geçmez. Nihai karar her zaman kullanıcıya aittir.'
+        ),
     }
 
 

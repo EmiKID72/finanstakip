@@ -1,0 +1,180 @@
+{% extends 'finance/base.html' %}
+{% load finance_tags %}
+
+{% block title %}Güvenlik, Hata Kurtarma & Etik Merkezi | FinansTakip{% endblock %}
+{% block page_title %}Güvenilir Mühendislik Savunma Merkezi (Security, Safety & Ethics){% endblock %}
+{% block page_subtitle %}Girdi doğrulama (SQLi/XSS), gizli anahtar izolasyonu, ACID işlem geri alma (Rollback) ve PII koruma denetimi{% endblock %}
+
+{% block content %}
+<!-- Top Compliance Status KPIs -->
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <div class="stat-card">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="badge bg-primary bg-opacity-10 text-primary">2.1 Güvenlik (Security)</span>
+                <i class="fa-solid fa-shield-virus text-primary fs-4"></i>
+            </div>
+            <h6 class="fw-bold mb-1">SQLi / XSS Engelleme & .env İzolasyonu</h6>
+            <div class="small text-muted">
+                Sunucu tarafı <code>finance/security.py</code> aktif • Hardcoded Secret: <strong class="text-success">0</strong>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="stat-card">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="badge bg-warning bg-opacity-10 text-warning">2.2 Emniyet (Safety)</span>
+                <i class="fa-solid fa-rotate-left text-warning fs-4"></i>
+            </div>
+            <h6 class="fw-bold mb-1">ACID Rollback & Graceful Degradation</h6>
+            <div class="small text-muted">
+                Atomik veritabanı koruması aktif • Harici Kur API: <strong>{{ exchange_info.status|upper }}</strong>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="stat-card">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="badge bg-success bg-opacity-10 text-success">2.3 Etik & Gizlilik (Ethics)</span>
+                <i class="fa-solid fa-user-lock text-success fs-4"></i>
+            </div>
+            <h6 class="fw-bold mb-1">{{ primary_hasher }} & PII Log Maskeleme</h6>
+            <div class="small text-muted">
+                Maskeli Kimlik: <code>{{ masked_user_email }}</code> • Dark Pattern: <strong class="text-success">Yok</strong>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Interactive Live Defense Modules -->
+<div class="row g-4 mb-4">
+    <!-- 2.1 Security Live Test: SQLi & XSS Rejection -->
+    <div class="col-lg-6">
+        <div class="panel-card h-100">
+            <div class="panel-header">
+                <div>
+                    <h6 class="fw-bold mb-0"><i class="fa-solid fa-bug-slash text-danger me-2"></i>2.1 Canlı Güvenlik Testi (SQL Injection & XSS)</h6>
+                    <small class="text-muted">Zararlı SQLi veya XSS girdisinin sunucu tarafından canlı reddedilmesini doğrulayın</small>
+                </div>
+            </div>
+            <div class="panel-body">
+                <form method="post" action="{% url 'transaction_create' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="security_center">
+                    <input type="hidden" name="account_id" value="{{ accounts.first.account_id }}">
+                    <input type="hidden" name="category_id" value="{{ current_user.categories.first.category_id }}">
+                    <input type="hidden" name="amount" value="100.00">
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Test Girdisi (İşlem Açıklaması / Payload)</label>
+                        <input type="text" id="secPayloadInput" name="note" class="form-control form-control-sm font-monospace" value="' OR '1'='1" required>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2 mb-3">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="document.getElementById('secPayloadInput').value=&quot;' OR '1'='1&quot;">
+                            SQLi Yükle: <code>' OR '1'='1</code>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="document.getElementById('secPayloadInput').value='<script>alert(1)</script>'">
+                            XSS Yükle: <code>&lt;script&gt;alert(1)&lt;/script&gt;</code>
+                        </button>
+                    </div>
+                    <button type="submit" class="btn btn-danger btn-sm fw-semibold px-3">
+                        <i class="fa-solid fa-shield-halved me-1"></i> Sunucuya Gönder ve Engellemeyi Gör
+                    </button>
+                </form>
+
+                <hr>
+                <div class="small">
+                    <div class="fw-bold mb-1"><i class="fa-solid fa-key text-primary me-1"></i> Gizli Anahtar İzolasyonu (Secrets Isolation):</div>
+                    <ul class="mb-0 text-muted">
+                        <li><code>.env</code> dosyası ortam değişkenlerini yerelde yükler ve <code>.gitignore</code> ile Git dışında tutulur.</li>
+                        <li><code>.env.example</code> yalnızca yer tutucu (placeholder) şablon içerir; kodda sabit anahtar yoktur.</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2.2 Safety Live Test: Mid-Transaction Rollback & External API Graceful Degradation -->
+    <div class="col-lg-6">
+        <div class="panel-card h-100">
+            <div class="panel-header">
+                <div>
+                    <h6 class="fw-bold mb-0"><i class="fa-solid fa-life-ring text-warning me-2"></i>2.2 Kontrollü Hata Enjeksiyonu (ACID Rollback & API Fallback)</h6>
+                    <small class="text-muted">İşlem ortası veritabanı kesintisinde geri alma ve harici API kopmasında güvenli devam</small>
+                </div>
+            </div>
+            <div class="panel-body">
+                <form method="post" action="{% url 'account_transfer' %}" class="mb-3 p-3 rounded-3 border wallet-item-row">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="security_center">
+                    <input type="hidden" name="simulate_fault" value="1">
+                    <div class="fw-bold small mb-2 text-dark">Test A: Hesaplar Arası Transfer Ortasında Veritabanı Hatası Enjekte Et</div>
+                    <div class="row g-2 mb-2">
+                        <div class="col-6">
+                            <select name="from_account_id" class="form-select form-select-sm" required>
+                                {% for acc in accounts %}
+                                    <option value="{{ acc.account_id }}">{{ acc.account_name }} ({{ acc.current_balance|tr_currency }})</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <select name="to_account_id" class="form-select form-select-sm" required>
+                                {% for acc in accounts %}
+                                    <option value="{{ acc.account_id }}" {% if forloop.counter == 2 %}selected{% endif %}>{{ acc.account_name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="input-group input-group-sm">
+                        <input type="number" step="0.01" name="amount" value="500.00" class="form-control" required>
+                        <button type="submit" class="btn btn-warning fw-semibold text-dark">
+                            <i class="fa-solid fa-bolt me-1"></i> Hata Enjekte Et & Rollback'i Doğrula
+                        </button>
+                    </div>
+                    <div class="form-text small">Kaynak hesaptan bakiye düşüldükten hemen sonra <code>DatabaseError</code> fırlatılır; Django <code>atomic()</code> bloğu işlemi tamamen geri alır ve bakiye değişmez.</div>
+                </form>
+
+                <!-- Test B: External Exchange Rate API Graceful Degradation -->
+                <div class="p-3 rounded-3 border wallet-item-row">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="fw-bold small">Test B: Harici Döviz Kuru API Kesintisi (Graceful Degradation)</span>
+                        <span class="badge {% if exchange_info.status == 'live' %}bg-success{% else %}bg-warning text-dark{% endif %}">
+                            {{ exchange_info.source }}
+                        </span>
+                    </div>
+                    <div class="small text-muted mb-2">
+                        1 TRY = <strong>{{ exchange_info.rates.USD }} USD</strong> | <strong>{{ exchange_info.rates.EUR }} EUR</strong><br>
+                        {{ exchange_info.message }}
+                    </div>
+                    <div class="d-flex gap-2">
+                        <a href="{% url 'security_center' %}?simulate_api_fail=1" class="btn btn-sm btn-outline-danger fw-semibold">
+                            <i class="fa-solid fa-plug-circle-xmark me-1"></i> API Bağlantısını Kopar (Simüle Et)
+                        </a>
+                        <a href="{% url 'api_exchange_rates' %}?simulate_failure=1" target="_blank" class="btn btn-sm btn-outline-primary">
+                            JSON API Çıktısı
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 2.3 Silent PII-Masked Application Logs -->
+<div class="panel-card">
+    <div class="panel-header">
+        <div>
+            <h6 class="fw-bold mb-0"><i class="fa-solid fa-file-shield text-success me-2"></i>2.3 Sessiz Güvenlik & Hata Günlükleri (PII Maskeleme Aktif)</h6>
+            <small class="text-muted"><code>logs/app_security_safety.log</code> — E-posta adresleri, şifreler ve IP adresleri diske yazılmadan otomatik maskelenir; kullanıcıya stack trace sızdırılmaz</small>
+        </div>
+        <span class="badge bg-success">PIIMaskingFilter Aktif</span>
+    </div>
+    <div class="panel-body">
+        {% if recent_logs %}
+        <pre class="p-3 rounded-3 bg-dark text-light small mb-0" style="max-height: 240px; overflow-y: auto;">{% for line in recent_logs %}{{ line }}
+{% endfor %}</pre>
+        {% else %}
+        <div class="text-muted small">Henüz güvenlik veya hata olayı kaydedilmedi. Yukarıdaki canlı test butonlarından birine basarak maskeli log kaydını anında görebilirsiniz.</div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

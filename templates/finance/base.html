@@ -415,6 +415,10 @@
                 <i class="fa-solid fa-chart-line"></i>
                 <span>Raporlar & Veritabanı</span>
             </a>
+            <a href="{% url 'security_center' %}" class="sidebar-link {% if active_page == 'security_center' %}active{% endif %}">
+                <i class="fa-solid fa-shield-halved"></i>
+                <span>Güvenlik & Hata Kurtarma</span>
+            </a>
             <a href="{% url 'profile' %}" class="sidebar-link {% if active_page == 'profile' %}active{% endif %}">
                 <i class="fa-solid fa-user-gear"></i>
                 <span>Profil & Güvenlik</span>

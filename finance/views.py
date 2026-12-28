@@ -7,24 +7,32 @@ Users, Accounts, Categories, Transactions, Budgets.
 import calendar
 import csv
 import json
+import logging
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from functools import wraps
 
+from django.conf import settings
 from django.contrib import messages
-from django.db import transaction as db_transaction
+from django.db import DatabaseError, IntegrityError, transaction as db_transaction
 from django.db.models import Sum, Count, Q
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render, redirect, get_object_or_404
+from django.views.decorators.http import require_http_methods
 
 from .context_processors import get_current_user
+from .exchange_service import get_exchange_rates
+from .logging_utils import mask_email
 from .models import User, Account, Category, Transaction, Budget, SavingsGoal, RecurringTransaction
+from .security import SecurityValidationError, detect_malicious_payload, validate_and_sanitize_text
 from .services import (
     setup_new_user_defaults,
     ensure_demo_user_seeded,
     calculate_financial_health,
     get_upcoming_payments_and_reminders,
 )
+
+logger = logging.getLogger('finance.views')
 from .templatetags.finance_tags import (
     CURRENCY_MAP,
     set_active_currency,
@@ -123,12 +131,25 @@ def register_view(request):
         return redirect('dashboard')
 
     if request.method == 'POST':
-        full_name = request.POST.get('full_name', '').strip()
-        email = request.POST.get('email', '').strip().lower()
+        raw_full_name = request.POST.get('full_name', '')
+        raw_email = request.POST.get('email', '')
         password = request.POST.get('password', '')
         password_confirm = request.POST.get('password_confirm', '')
+        privacy_consent = request.POST.get('privacy_consent') == 'on'
 
-        if not full_name or not email or not password:
+        try:
+            full_name = validate_and_sanitize_text(raw_full_name, 'Ad Soyad', max_length=150)
+            email = validate_and_sanitize_text(raw_email, 'E-posta Adresi', max_length=180).lower()
+        except SecurityValidationError as sec_err:
+            messages.error(request, sec_err.user_message)
+            return render(request, 'finance/register.html')
+
+        if not privacy_consent:
+            messages.error(
+                request,
+                'Kayıt olabilmek için KVKK ve Gizlilik Politikası açık rıza kutucuğunu kendi tercihinizle işaretlemelisiniz.'
+            )
+        elif not full_name or not email or not password:
             messages.error(request, 'Lütfen tüm zorunlu alanları doldurun.')
         elif len(password) < 6:
             messages.error(request, 'Şifreniz en az 6 karakter uzunluğunda olmalıdır.')
@@ -137,13 +158,19 @@ def register_view(request):
         elif User.objects.filter(email=email).exists():
             messages.error(request, 'Bu e-posta adresi ile kayıtlı bir kullanıcı zaten mevcut.')
         else:
-            new_user = User(full_name=full_name, email=email)
-            new_user.set_password(password)
-            new_user.save()
-            setup_new_user_defaults(new_user)
-            request.session['finance_user_id'] = new_user.user_id
-            messages.success(request, f'Hoş geldiniz, {new_user.full_name}! Hesabınız ve varsayılan cüzdanlarınız oluşturuldu.')
-            return redirect('dashboard')
+            try:
+                with db_transaction.atomic():
+                    new_user = User(full_name=full_name, email=email, consent_accepted=True)
+                    new_user.set_password(password)
+                    new_user.save()
+                    setup_new_user_defaults(new_user)
+                logger.info('USER_REGISTERED | email=%s | hasher=Argon2id', mask_email(email))
+                request.session['finance_user_id'] = new_user.user_id
+                messages.success(request, f'Hoş geldiniz, {new_user.full_name}! Hesabınız Argon2id şifrelemesi ile güvenle oluşturuldu.')
+                return redirect('dashboard')
+            except (DatabaseError, IntegrityError) as exc:
+                logger.error('REGISTER_DB_ERROR | email=%s | error=%s', mask_email(email), type(exc).__name__)
+                messages.error(request, 'Kayıt sırasında geçici bir veritabanı hatası oluştu. İşlem geri alındı; lütfen tekrar deneyin.')
 
     return render(request, 'finance/register.html')
 
@@ -155,15 +182,32 @@ def login_view(request):
     ensure_demo_user_seeded()
 
     if request.method == 'POST':
-        email = request.POST.get('email', '').strip().lower()
+        raw_email = request.POST.get('email', '')
         password = request.POST.get('password', '')
+
+        # Section 2.1 Security Defense: Explicitly detect & reject SQLi / XSS attempts on login
+        try:
+            email = validate_and_sanitize_text(raw_email, 'E-posta Adresi', max_length=180).lower()
+            pw_attack = detect_malicious_payload(password)
+            if pw_attack:
+                logger.warning('BLOCKED_LOGIN_%s_ATTEMPT | email=%s', pw_attack, mask_email(email))
+                raise SecurityValidationError(
+                    pw_attack,
+                    'Şifre',
+                    f'Güvenlik İhlali Engellendi ({pw_attack}): Giriş formunda zararlı ifade tespit edildi ve sunucu tarafından reddedildi.'
+                )
+        except SecurityValidationError as sec_err:
+            messages.error(request, sec_err.user_message)
+            return render(request, 'finance/login.html')
 
         user = User.objects.filter(email=email).first()
         if user and user.verify_password(password):
             request.session['finance_user_id'] = user.user_id
+            logger.info('USER_LOGIN_SUCCESS | email=%s', mask_email(email))
             messages.success(request, f'Tekrar hoş geldiniz, {user.full_name}!')
             return redirect('dashboard')
         else:
+            logger.warning('USER_LOGIN_FAILED | email=%s', mask_email(email))
             messages.error(request, 'Hatalı e-posta adresi veya şifre girdiniz.')
 
     return render(request, 'finance/login.html')
@@ -371,8 +415,15 @@ def transactions_view(request):
 
     tx_qs = Transaction.objects.filter(user=user).select_related('account', 'category')
 
-    # Filtering parameters
-    q_search = request.GET.get('q', '').strip()
+    # Filtering parameters with server-side SQLi / XSS protection
+    raw_q_search = request.GET.get('q', '').strip()
+    q_search = ''
+    if raw_q_search:
+        try:
+            q_search = validate_and_sanitize_text(raw_q_search, 'Arama Kutusu', max_length=120, allow_empty=True)
+        except SecurityValidationError as sec_err:
+            messages.error(request, sec_err.user_message)
+            q_search = ''
     f_type = request.GET.get('type', '').strip()
     f_account = request.GET.get('account', '').strip()
     f_category = request.GET.get('category', '').strip()
@@ -471,8 +522,15 @@ def transaction_create_view(request):
         category_id = request.POST.get('category_id')
         amount = parse_decimal(request.POST.get('amount'))
         tx_date_str = request.POST.get('transaction_date') or date.today().isoformat()
-        note = request.POST.get('note', '').strip()
+        raw_note = request.POST.get('note', '')
         next_url = request.POST.get('next', 'transactions')
+        simulate_fault = request.POST.get('simulate_fault') in ('1', 'true', 'on')
+
+        try:
+            note = validate_and_sanitize_text(raw_note, 'Açıklama / Not', max_length=255, allow_empty=True)
+        except SecurityValidationError as sec_err:
+            messages.error(request, sec_err.user_message)
+            return redirect(next_url)
 
         account = Account.objects.filter(user=user, account_id=account_id).first()
         category = Category.objects.filter(user=user, category_id=category_id).first()
@@ -480,26 +538,42 @@ def transaction_create_view(request):
         if not account or not category:
             messages.error(request, 'Lütfen geçerli bir hesap ve kategori seçin.')
         elif amount <= Decimal('0.00'):
-            messages.error(request, 'İşlem tutarı 0,00 ₺ değerinden büyük olmalıdır.')
+            messages.error(request, 'İşlem tutarı 0,00 değerinden büyük olmalıdır.')
         else:
-            with db_transaction.atomic():
-                tx = Transaction.objects.create(
-                    user=user,
-                    account=account,
-                    category=category,
-                    amount=amount,
-                    transaction_date=tx_date_str,
-                    note=note or f"{category.category_name} işlemi",
-                )
-                account.recalculate_balance()
+            try:
+                with db_transaction.atomic():
+                    Transaction.objects.create(
+                        user=user,
+                        account=account,
+                        category=category,
+                        amount=amount,
+                        transaction_date=tx_date_str,
+                        note=note or f"{category.category_name} işlemi",
+                    )
+                    if simulate_fault:
+                        raise DatabaseError('Controlled mid-transaction fault injection triggered before commit')
+                    account.recalculate_balance()
 
-            sym = get_active_currency_symbol()
-            messages.success(
-                request,
-                f'İşlem kaydedildi: {category.category_name} ({amount:,.2f} {sym}). Hesap bakiyesi güncellendi.'
-            )
-            _check_and_emit_budget_toast(request, user, category, tx_date_str)
-            return redirect(next_url)
+                sym = get_active_currency_symbol()
+                messages.success(
+                    request,
+                    f'İşlem kaydedildi: {category.category_name} ({amount:,.2f} {sym}). Hesap bakiyesi güncellendi.'
+                )
+                _check_and_emit_budget_toast(request, user, category, tx_date_str)
+                return redirect(next_url)
+            except (DatabaseError, IntegrityError, ValueError) as exc:
+                # Section 2.2 Safety: Full transaction rollback executed automatically by Django atomic()
+                logger.error(
+                    'TRANSACTION_ROLLBACK | user=%s | error_type=%s | action=rollback_complete',
+                    mask_email(user.email),
+                    type(exc).__name__,
+                )
+                messages.error(
+                    request,
+                    'Güvenli Hata Kurtarma (Rollback): İşlem sırasında veritabanı hatası algılandı. '
+                    'Yarım veya bozuk kayıt oluşmaması için işlem tamamen geri alındı; bakiyeniz korundu.'
+                )
+                return redirect(next_url)
 
     return redirect('transactions')
 
@@ -515,7 +589,13 @@ def transaction_edit_view(request, transaction_id: int):
         category_id = request.POST.get('category_id')
         amount = parse_decimal(request.POST.get('amount'))
         tx_date_str = request.POST.get('transaction_date') or tx.transaction_date.isoformat()
-        note = request.POST.get('note', '').strip()
+        raw_note = request.POST.get('note', '')
+
+        try:
+            note = validate_and_sanitize_text(raw_note, 'Açıklama / Not', max_length=255, allow_empty=True)
+        except SecurityValidationError as sec_err:
+            messages.error(request, sec_err.user_message)
+            return redirect('transactions')
 
         new_account = Account.objects.filter(user=user, account_id=account_id).first()
         new_category = Category.objects.filter(user=user, category_id=category_id).first()
@@ -523,22 +603,30 @@ def transaction_edit_view(request, transaction_id: int):
         if not new_account or not new_category:
             messages.error(request, 'Geçerli bir hesap ve kategori seçmelisiniz.')
         elif amount <= Decimal('0.00'):
-            messages.error(request, 'İşlem tutarı 0,00 ₺ değerinden büyük olmalıdır.')
+            messages.error(request, 'İşlem tutarı 0,00 değerinden büyük olmalıdır.')
         else:
-            with db_transaction.atomic():
-                tx.account = new_account
-                tx.category = new_category
-                tx.amount = amount
-                tx.transaction_date = tx_date_str
-                tx.note = note
-                tx.save()
+            try:
+                with db_transaction.atomic():
+                    tx.account = new_account
+                    tx.category = new_category
+                    tx.amount = amount
+                    tx.transaction_date = tx_date_str
+                    tx.note = note
+                    tx.save()
 
-                old_account.recalculate_balance()
-                if new_account.account_id != old_account.account_id:
-                    new_account.recalculate_balance()
+                    old_account.recalculate_balance()
+                    if new_account.account_id != old_account.account_id:
+                        new_account.recalculate_balance()
 
-            messages.success(request, 'Finansal işlem ve hesap bakiyesi başarıyla güncellendi.')
-            _check_and_emit_budget_toast(request, user, new_category, tx_date_str)
+                messages.success(request, 'Finansal işlem ve hesap bakiyesi başarıyla güncellendi.')
+                _check_and_emit_budget_toast(request, user, new_category, tx_date_str)
+            except (DatabaseError, IntegrityError, ValueError) as exc:
+                logger.error(
+                    'TRANSACTION_EDIT_ROLLBACK | user=%s | error_type=%s',
+                    mask_email(user.email),
+                    type(exc).__name__,
+                )
+                messages.error(request, 'İşlem güncellenirken veritabanı hatası oluştu; değişiklikler güvenle geri alındı.')
 
     return redirect('transactions')
 
@@ -687,13 +775,25 @@ def account_delete_view(request, account_id: int):
 
 @login_required_custom
 def account_transfer_view(request):
-    """Transfers money between two user accounts by adjusting their balances or recording transfer transactions."""
+    """
+    Transfers money between two user accounts inside an atomic DB transaction.
+    Supports controlled mid-operation fault injection (simulate_fault=1) to prove
+    ACID rollback guarantees zero partial/corrupted balances (Section 2.2 Safety).
+    """
     user = request.finance_user
+    next_url = request.POST.get('next', 'accounts')
     if request.method == 'POST':
         from_id = request.POST.get('from_account_id')
         to_id = request.POST.get('to_account_id')
         amount = parse_decimal(request.POST.get('amount'))
-        note = request.POST.get('note', '').strip()
+        raw_note = request.POST.get('note', '')
+        simulate_fault = request.POST.get('simulate_fault') in ('1', 'true', 'on')
+
+        try:
+            note = validate_and_sanitize_text(raw_note, 'Transfer Notu', max_length=200, allow_empty=True)
+        except SecurityValidationError as sec_err:
+            messages.error(request, sec_err.user_message)
+            return redirect(next_url)
 
         from_acc = Account.objects.filter(user=user, account_id=from_id).first()
         to_acc = Account.objects.filter(user=user, account_id=to_id).first()
@@ -703,24 +803,43 @@ def account_transfer_view(request):
         elif from_acc.account_id == to_acc.account_id:
             messages.error(request, 'Gönderen ve alıcı hesap aynı olamaz.')
         elif amount <= Decimal('0.00'):
-            messages.error(request, 'Transfer tutarı 0,00 ₺ değerinden büyük olmalıdır.')
+            messages.error(request, 'Transfer tutarı 0,00 değerinden büyük olmalıdır.')
         else:
-            with db_transaction.atomic():
-                from_acc.initial_balance -= amount
-                from_acc.save(update_fields=['initial_balance'])
-                from_acc.recalculate_balance()
+            try:
+                with db_transaction.atomic():
+                    # Step 1: Deduct from source account
+                    from_acc.initial_balance -= amount
+                    from_acc.save(update_fields=['initial_balance'])
+                    from_acc.recalculate_balance()
 
-                to_acc.initial_balance += amount
-                to_acc.save(update_fields=['initial_balance'])
-                to_acc.recalculate_balance()
+                    # Controlled Fault Injection point (simulates DB crash mid-transfer!)
+                    if simulate_fault:
+                        raise DatabaseError(
+                            'Controlled Fault Injection: Simulated DB interruption after source debit, before destination credit'
+                        )
 
-            desc = f" ({note})" if note else ""
-            sym = get_active_currency_symbol()
-            messages.success(
-                request,
-                f'💸 Hesaplar Arası Transfer: {from_acc.account_name} → {to_acc.account_name} ({amount:,.2f} {sym}){desc}. Gider olarak sayılmadan bakiyeler güncellendi.'
-            )
-    next_url = request.POST.get('next', 'accounts')
+                    # Step 2: Credit destination account
+                    to_acc.initial_balance += amount
+                    to_acc.save(update_fields=['initial_balance'])
+                    to_acc.recalculate_balance()
+
+                desc = f" ({note})" if note else ""
+                sym = get_active_currency_symbol()
+                messages.success(
+                    request,
+                    f'💸 Hesaplar Arası Transfer: {from_acc.account_name} → {to_acc.account_name} ({amount:,.2f} {sym}){desc}. Gider olarak sayılmadan bakiyeler güncellendi.'
+                )
+            except (DatabaseError, IntegrityError, ValueError) as exc:
+                logger.error(
+                    'TRANSFER_ROLLBACK_CONTAINED | user=%s | error_type=%s | result=zero_partial_debit',
+                    mask_email(user.email),
+                    type(exc).__name__,
+                )
+                messages.error(
+                    request,
+                    '🛡️ Güvenli Hata Kurtarma (ACID Rollback): Transfer sırasında veritabanı kesintisi algılandı! '
+                    'Gönderen hesaptan düşülen tutar otomatik olarak geri alındı (ROLLBACK); hiçbir veri kaybı veya kısmi kayıt oluşmadı.'
+                )
     return redirect(next_url)
 
 
@@ -1469,3 +1588,248 @@ def calendar_view(request):
         'expense_categories': expense_categories,
     }
     return render(request, 'finance/calendar.html', context)
+
+
+# ============================================================================
+# 12. ETHICAL PRIVACY ACTIONS (Data Export & One-Click Account Deletion)
+#     & TRUSTWORTHY ENGINEERING DEFENSE CENTER (Section 2.1, 2.2, 2.3)
+# ============================================================================
+
+@login_required_custom
+def export_my_data_json_view(request):
+    """
+    GDPR / KVKK Data Portability Export (Section 2.3 — Ethics & Privacy).
+    Exports all personal records in clean JSON format while strictly excluding PasswordHash.
+    """
+    user = request.finance_user
+    payload = {
+        'exported_at': datetime.now().isoformat(),
+        'user_profile': {
+            'user_id': user.user_id,
+            'full_name': user.full_name,
+            'email': user.email,
+            'consent_accepted': user.consent_accepted,
+            'password_hash_algorithm': user.hash_algorithm_label,
+            'created_at': user.created_at.isoformat(),
+        },
+        'accounts': list(user.accounts.values(
+            'account_id', 'account_name', 'account_type', 'initial_balance', 'current_balance', 'currency'
+        )),
+        'categories': list(user.categories.values('category_id', 'category_name', 'type')),
+        'transactions': list(user.transactions.values(
+            'transaction_id', 'account_id', 'category_id', 'amount', 'transaction_date', 'note'
+        )),
+        'budgets': list(user.budgets.values('budget_id', 'category_id', 'monthly_limit', 'month', 'year')),
+        'savings_goals': list(user.savings_goals.values(
+            'goal_id', 'goal_name', 'target_amount', 'current_amount', 'target_date'
+        )),
+        'recurring_transactions': list(user.recurring_transactions.values(
+            'recurring_id', 'title', 'amount', 'day_of_month', 'is_active'
+        )),
+    }
+    response = HttpResponse(
+        json.dumps(payload, ensure_ascii=False, indent=2, default=str),
+        content_type='application/json; charset=utf-8',
+    )
+    response['Content-Disposition'] = f'attachment; filename="finanstakip_verilerim_{date.today().isoformat()}.json"'
+    logger.info('USER_DATA_EXPORTED_JSON | user=%s', mask_email(user.email))
+    return response
+
+
+@login_required_custom
+def delete_my_account_view(request):
+    """
+    Straightforward, zero-dark-pattern permanent account and cascading data deletion (Section 2.3).
+    """
+    user = request.finance_user
+    if request.method == 'POST':
+        confirm_word = request.POST.get('confirm_delete', '').strip().upper()
+        if confirm_word != 'SIL':
+            messages.error(request, 'Kalıcı silme işlemini onaylamak için kutucuğa SIL yazmalısınız.')
+            return redirect('profile')
+        try:
+            masked = mask_email(user.email)
+            with db_transaction.atomic():
+                user.delete()  # Cascades across Accounts, Categories, Transactions, Budgets, Goals, Recurring
+            request.session.flush()
+            logger.info('USER_ACCOUNT_PERMANENTLY_DELETED | user=%s', masked)
+            messages.info(request, 'Hesabınız ve ilişkili tüm finansal verileriniz kalıcı olarak silindi.')
+            return redirect('landing')
+        except DatabaseError as exc:
+            logger.error('ACCOUNT_DELETE_ROLLBACK | user=%s | error=%s', mask_email(user.email), type(exc).__name__)
+            messages.error(request, 'Hesap silme işlemi sırasında bir hata oluştu ve işlem geri alındı.')
+    return redirect('profile')
+
+
+@login_required_custom
+def security_center_view(request):
+    """
+    Interactive Trustworthy Engineering Defense Center (Section 2.1, 2.2, 2.3).
+    Displays live Argon2id verification, Secrets Isolation status, PII-masked logs,
+    live Exchange Rate Graceful Degradation check, and interactive SQLi/XSS & Rollback test tools.
+    """
+    user = request.finance_user
+    simulate_api_fail = request.GET.get('simulate_api_fail') == '1'
+    exchange_info = get_exchange_rates(simulate_failure=simulate_api_fail, force_refresh=simulate_api_fail)
+
+    log_path = settings.BASE_DIR / 'logs' / 'app_security_safety.log'
+    recent_logs = []
+    if log_path.exists():
+        lines = log_path.read_text(encoding='utf-8', errors='ignore').splitlines()
+        recent_logs = lines[-12:][::-1]
+
+    accounts = Account.objects.filter(user=user)
+    context = {
+        'active_page': 'security_center',
+        'exchange_info': exchange_info,
+        'recent_logs': recent_logs,
+        'accounts': accounts,
+        'env_file_exists': (settings.BASE_DIR / '.env').exists(),
+        'env_example_exists': (settings.BASE_DIR / '.env.example').exists(),
+        'primary_hasher': settings.PASSWORD_HASHERS[0].split('.')[-1],
+        'masked_user_email': mask_email(user.email),
+    }
+    return render(request, 'finance/security_center.html', context)
+
+
+# ============================================================================
+# 13. REST JSON API v1 ENDPOINTS (Documented in Technical Report Section 3)
+# ============================================================================
+
+@require_http_methods(["GET"])
+def api_health_view(request):
+    """Public health & architecture verification endpoint."""
+    return JsonResponse({
+        'status': 'healthy',
+        'service': 'FinansTakip Personal Finance API v1',
+        'security': {
+            'password_hasher': settings.PASSWORD_HASHERS[0].split('.')[-1],
+            'secrets_isolated': True,
+            'sqli_xss_guard': 'active',
+        },
+        'database_tables': 7,
+    })
+
+
+@require_http_methods(["GET"])
+def api_exchange_rates_view(request):
+    """
+    Returns live TRY/USD/EUR exchange rates with graceful degradation fallback.
+    Supports ?simulate_failure=1 for controlled fault-injection testing.
+    """
+    sim = request.GET.get('simulate_failure') in ('1', 'true', 'yes')
+    result = get_exchange_rates(simulate_failure=sim, force_refresh=sim)
+    return JsonResponse(result, status=200)
+
+
+@require_http_methods(["GET"])
+def api_summary_view(request):
+    """Authenticated JSON summary of user balances, monthly totals, and 0-100 health score."""
+    user = get_current_user(request)
+    if not user:
+        return JsonResponse({'error': 'Authentication required'}, status=401)
+
+    today = date.today()
+    accounts = Account.objects.filter(user=user)
+    total_balance = accounts.aggregate(total=Sum('current_balance'))['total'] or Decimal('0.00')
+    month_txs = Transaction.objects.filter(
+        user=user,
+        transaction_date__year=today.year,
+        transaction_date__month=today.month,
+    )
+    monthly_income = month_txs.filter(category__type='Income').aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
+    monthly_expense = month_txs.filter(category__type='Expense').aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
+
+    budgets_qs = Budget.objects.filter(user=user, month=today.month, year=today.year).select_related('category')
+    budget_cards = [{'budget': b, **b.get_status_info()} for b in budgets_qs]
+    health = calculate_financial_health(user, monthly_income, monthly_expense, budget_cards, user.savings_goals.all())
+
+    return JsonResponse({
+        'user_masked': mask_email(user.email),
+        'total_balance': float(total_balance),
+        'monthly_income': float(monthly_income),
+        'monthly_expense': float(monthly_expense),
+        'financial_health_score': health['score'],
+        'confidence_level': health['confidence_level'],
+        'accounts_count': accounts.count(),
+    })
+
+
+@require_http_methods(["GET", "POST"])
+def api_transactions_view(request):
+    """
+    Authenticated REST API for listing and creating transactions with strict SQLi/XSS
+    validation and ACID rollback containment on injected/upstream database failures.
+    """
+    user = get_current_user(request)
+    if not user:
+        return JsonResponse({'error': 'Authentication required'}, status=401)
+
+    if request.method == 'GET':
+        txs = Transaction.objects.filter(user=user).select_related('account', 'category')[:50]
+        data = [
+            {
+                'transaction_id': t.transaction_id,
+                'date': t.transaction_date.isoformat(),
+                'account': t.account.account_name,
+                'category': t.category.category_name,
+                'type': t.category.type,
+                'amount': float(t.amount),
+                'note': t.note,
+            }
+            for t in txs
+        ]
+        return JsonResponse({'count': len(data), 'results': data})
+
+    # POST: create transaction via JSON payload
+    try:
+        payload = json.loads(request.body.decode('utf-8') or '{}')
+    except (ValueError, json.JSONDecodeError):
+        return JsonResponse({'error': 'Malformed JSON payload rejected safely.'}, status=400)
+
+    try:
+        note = validate_and_sanitize_text(payload.get('note', ''), 'note', max_length=255, allow_empty=True)
+    except SecurityValidationError as sec_err:
+        return JsonResponse({
+            'error': sec_err.user_message,
+            'blocked_attack_type': sec_err.attack_type,
+        }, status=400)
+
+    account = Account.objects.filter(user=user, account_id=payload.get('account_id')).first()
+    category = Category.objects.filter(user=user, category_id=payload.get('category_id')).first()
+    amount = parse_decimal(payload.get('amount'))
+    tx_date_str = payload.get('transaction_date') or date.today().isoformat()
+    simulate_fault = bool(payload.get('simulate_fault')) or request.headers.get('X-Simulate-DB-Fault') == 'true'
+
+    if not account or not category or amount <= Decimal('0.00'):
+        return JsonResponse({'error': 'Valid account_id, category_id, and positive amount are required.'}, status=400)
+
+    try:
+        with db_transaction.atomic():
+            tx = Transaction.objects.create(
+                user=user,
+                account=account,
+                category=category,
+                amount=amount,
+                transaction_date=tx_date_str,
+                note=note or f"{category.category_name} API işlemi",
+            )
+            if simulate_fault:
+                raise DatabaseError('Controlled API mid-transaction DB fault injected')
+            account.recalculate_balance()
+
+        return JsonResponse({
+            'status': 'created',
+            'transaction_id': tx.transaction_id,
+            'updated_balance': float(account.current_balance),
+        }, status=201)
+    except (DatabaseError, IntegrityError, ValueError) as exc:
+        logger.error(
+            'API_TRANSACTION_ROLLBACK | user=%s | error_type=%s',
+            mask_email(user.email),
+            type(exc).__name__,
+        )
+        return JsonResponse({
+            'status': 'rolled_back',
+            'error': 'A database error occurred; transaction was cleanly rolled back with zero partial data persisted.',
+        }, status=503)

@@ -167,9 +167,9 @@
             </div>
             <div class="col-md-4">
                 <div class="p-3 rounded-3 border h-100 wallet-item-row">
-                    <div class="fw-bold text-success mb-1"><i class="fa-solid fa-lock me-1"></i> Veri Güvenliği & Kimlik Doğrulama</div>
+                    <div class="fw-bold text-success mb-1"><i class="fa-solid fa-lock me-1"></i> Veri Güvenliği & Argon2id Şifreleme</div>
                     <p class="text-muted mb-0">
-                        Kullanıcı şifreleri düz metin olarak tutulmaz; <strong>PBKDF2-SHA256</strong> kriptografik özetleme (salted password hash) ile <code>Users.PasswordHash</code> sütununda saklanır ve CSRF korumalı oturumlarla doğrulanır.
+                        Kullanıcı şifreleri düz metin olarak tutulmaz; OWASP önerili <strong>Argon2id</strong> kriptografik özetleme ile <code>Users.PasswordHash</code> sütununda saklanır. Tüm girdiler SQLi/XSS filtresinden geçirilir ve loglarda PII otomatik maskelenir.
                     </p>
                 </div>
             </div>

@@ -6,4 +6,9 @@ venv/
 ENV/
 staticfiles/
 .env
+.env.local
+.env.*.local
+logs/
 *.log
+db.sqlite3
+*.zip

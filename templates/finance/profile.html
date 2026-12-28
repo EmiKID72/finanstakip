@@ -94,9 +94,9 @@
             </div>
         </div>
 
-        <div class="panel-card">
+        <div class="panel-card mb-4">
             <div class="panel-header">
-                <h6 class="fw-bold mb-0"><i class="fa-solid fa-shield-halved text-success me-2"></i>Şifre Değiştir (PBKDF2-SHA256 PasswordHash)</h6>
+                <h6 class="fw-bold mb-0"><i class="fa-solid fa-shield-halved text-success me-2"></i>Şifre Değiştir ({{ current_user.hash_algorithm_label }})</h6>
             </div>
             <div class="panel-body">
                 <form method="post" action="{% url 'profile' %}">
@@ -117,6 +117,39 @@
                         </div>
                     </div>
                     <button type="submit" class="btn btn-success px-4">Şifremi Güncelle</button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Ethical UI: Straightforward Data Portability & Permanent Deletion (Zero Dark Patterns) -->
+        <div class="panel-card border-danger border-opacity-25">
+            <div class="panel-header">
+                <div>
+                    <h6 class="fw-bold mb-0 text-danger"><i class="fa-solid fa-user-shield me-2"></i>Veri Gizliliği, Dışa Aktarma ve Kalıcı Hesap Silme</h6>
+                    <small class="text-muted">Karanlık tasarım (dark pattern) içermez: verilerinizi tek tıkla indirebilir veya hesabınızı anında silebilirsiniz</small>
+                </div>
+            </div>
+            <div class="panel-body">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 pb-3 mb-3 border-bottom">
+                    <div>
+                        <div class="fw-bold small">Kişisel Veri Taşınabilirliği (JSON İndir)</div>
+                        <div class="text-muted small">Hesap, işlem, bütçe, kumbara ve abonelik kayıtlarınızı şifre özeti hariç açık JSON formatında indirin.</div>
+                    </div>
+                    <a href="{% url 'export_my_data_json' %}" class="btn btn-outline-primary btn-sm px-3 fw-semibold">
+                        <i class="fa-solid fa-file-export me-1"></i> Verilerimi İndir (JSON)
+                    </a>
+                </div>
+                <form method="post" action="{% url 'delete_my_account' %}" class="row g-2 align-items-end">
+                    {% csrf_token %}
+                    <div class="col-md-8">
+                        <label class="form-label small fw-semibold text-danger mb-1">Hesabı ve Tüm İlişkili Verileri Kalıcı Olarak Sil (Onay için <code>SIL</code> yazın)</label>
+                        <input type="text" name="confirm_delete" class="form-control form-control-sm" placeholder="Onaylamak için SIL yazın..." required>
+                    </div>
+                    <div class="col-md-4">
+                        <button type="submit" class="btn btn-danger btn-sm w-100 fw-semibold">
+                            <i class="fa-solid fa-trash-can me-1"></i> Hesabımı Kalıcı Sil
+                        </button>
+                    </div>
                 </form>
             </div>
         </div>

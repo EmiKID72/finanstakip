@@ -40,9 +40,18 @@ urlpatterns = [
     # Analytics, Reports & Relational Schema Overview
     path('raporlar/', views.reports_view, name='reports'),
 
-    # User Profile & Password Settings
+    # User Profile, Privacy Rights & Security Center
     path('profil/', views.profile_view, name='profile'),
+    path('profil/verilerim-indir/', views.export_my_data_json_view, name='export_my_data_json'),
+    path('profil/hesabi-sil/', views.delete_my_account_view, name='delete_my_account'),
+    path('guvenlik-merkezi/', views.security_center_view, name='security_center'),
     path('para-birimi/', views.set_currency_view, name='set_currency'),
+
+    # REST JSON API v1
+    path('api/v1/health/', views.api_health_view, name='api_health'),
+    path('api/v1/exchange-rates/', views.api_exchange_rates_view, name='api_exchange_rates'),
+    path('api/v1/summary/', views.api_summary_view, name='api_summary'),
+    path('api/v1/transactions/', views.api_transactions_view, name='api_transactions'),
 
     # Savings Goals (Tasarruf Hedefleri / Birikim Kumbarası)
     path('hedefler/', views.goals_view, name='goals'),
