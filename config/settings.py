@@ -7,7 +7,7 @@ Argon2id Password Hashing, and PII-Masked Structured Logging.
 import os
 import secrets
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import urlparse, parse_qs, unquote
 
 from .env_loader import load_dotenv_file
 
@@ -96,19 +96,29 @@ DATABASE_URL = os.environ.get('DATABASE_URL')
 
 if DATABASE_URL:
     parsed = urlparse(DATABASE_URL)
+    query_params = parse_qs(parsed.query)
     engine_map = {
         'postgres': 'django.db.backends.postgresql',
         'postgresql': 'django.db.backends.postgresql',
         'mysql': 'django.db.backends.mysql',
     }
+    db_options = {}
+    if 'sslmode' in query_params:
+        db_options['sslmode'] = query_params['sslmode'][0]
+    elif parsed.hostname and 'neon.tech' in parsed.hostname:
+        db_options['sslmode'] = 'require'
+
     DATABASES = {
         'default': {
             'ENGINE': engine_map.get(parsed.scheme, 'django.db.backends.postgresql'),
             'NAME': parsed.path.lstrip('/'),
-            'USER': parsed.username,
-            'PASSWORD': parsed.password,
-            'HOST': parsed.hostname,
-            'PORT': parsed.port or '',
+            'USER': unquote(parsed.username or ''),
+            'PASSWORD': unquote(parsed.password or ''),
+            'HOST': parsed.hostname or '',
+            'PORT': str(parsed.port or 5432),
+            'CONN_MAX_AGE': 60,
+            'CONN_HEALTH_CHECKS': True,
+            'OPTIONS': db_options,
         }
     }
 else:
