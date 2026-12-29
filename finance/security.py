@@ -22,8 +22,8 @@ class SecurityValidationError(ValueError):
 
 
 SQLI_PATTERNS = [
-    re.compile(r"(?i)('\s*or\s*'?\d+'?\s*=\s*'?\d+)", re.IGNORECASE),
-    re.compile(r"(?i)(\bor\b\s+\d+\s*=\s*\d+)", re.IGNORECASE),
+    re.compile(r"(?i)('\s*or\s*'?\w+'?\s*=\s*'?\w+)", re.IGNORECASE),
+    re.compile(r"(?i)(\bor\b\s+\w+\s*=\s*\w+)", re.IGNORECASE),
     re.compile(r"(?i)(union\s+(all\s+)?select\b)", re.IGNORECASE),
     re.compile(r"(?i)(;\s*(drop|delete|truncate|alter|update|insert)\s+)", re.IGNORECASE),
     re.compile(r"(?i)(--\s*$|/\*.*\*/)", re.IGNORECASE),
