@@ -411,6 +411,10 @@
             </a>
 
             <div class="nav-section-title mt-3">Analiz & Sistem</div>
+            <a href="{% url 'live_database' %}" class="sidebar-link {% if active_page == 'live_database' %}active{% endif %}">
+                <i class="fa-solid fa-database"></i>
+                <span>Canlı Veritabanı (7 Tablo)</span>
+            </a>
             <a href="{% url 'reports' %}" class="sidebar-link {% if active_page == 'reports' %}active{% endif %}">
                 <i class="fa-solid fa-chart-line"></i>
                 <span>Raporlar & Veritabanı</span>
@@ -732,6 +736,41 @@
             document.querySelectorAll('#toastContainer .finance-toast').forEach(el => {
                 initToastAutoDismiss(el, parseInt(el.dataset.autoDismiss || '5500', 10));
             });
+
+            // Cross-Tab Real-Time Live Sync for Dashboard, Transactions, Accounts, Budgets & Reports
+            {% if current_user and active_page != 'live_database' %}
+            let globalSyncHash = null;
+            setInterval(async function() {
+                if (document.hidden) return;
+                // Do not auto-reload while user is typing inside an open modal
+                if (document.querySelector('.modal.show')) return;
+                try {
+                    const r = await fetch('{% url "api_live_tables" %}?meta_only=1&t=' + Date.now(), { cache: 'no-store' });
+                    if (!r.ok) return;
+                    const meta = await r.json();
+                    if (globalSyncHash === null) {
+                        globalSyncHash = meta.revision_hash;
+                    } else if (globalSyncHash !== meta.revision_hash) {
+                        globalSyncHash = meta.revision_hash;
+                        // Update live count badges on /raporlar/ or smoothly refresh active view
+                        const reportBadges = document.querySelectorAll('[data-live-table-count]');
+                        if (reportBadges.length) {
+                            reportBadges.forEach(el => {
+                                const tbl = el.dataset.liveTableCount;
+                                if (meta.counts && meta.counts[tbl] !== undefined) {
+                                    el.textContent = meta.counts[tbl] + ' Kayıt';
+                                }
+                            });
+                            if (window.showFinanceToast) {
+                                window.showFinanceToast('Veritabanı tabloları gerçek zamanlı olarak güncellendi.', 'success', '⚡ Canlı Güncelleme');
+                            }
+                        } else if (['dashboard', 'transactions', 'accounts', 'budgets', 'goals', 'recurring', 'calendar'].includes('{{ active_page }}')) {
+                            window.location.reload();
+                        }
+                    }
+                } catch (e) {}
+            }, 3500);
+            {% endif %}
         });
     </script>
     {% block extra_js %}{% endblock %}

@@ -231,8 +231,8 @@ class SystemAndAcceptanceTestingSuite(TestCase):
         routes = (
             'dashboard', 'transactions', 'accounts', 'budgets', 'goals',
             'recurring', 'calendar', 'categories', 'reports', 'profile',
-            'security_center', 'transactions_export_csv', 'api_summary',
-            'api_transactions',
+            'live_database', 'security_center', 'transactions_export_csv',
+            'api_summary', 'api_transactions', 'api_live_tables',
         )
         for route_name in routes:
             r = self.client.get(reverse(route_name))

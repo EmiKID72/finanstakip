@@ -1,0 +1,262 @@
+{% extends 'finance/base.html' %}
+{% load finance_tags %}
+
+{% block title %}Canlı Veritabanı Tabloları (Gerçek Zamanlı) | FinansTakip{% endblock %}
+{% block page_title %}Canlı Veritabanı Tabloları — Gerçek Zamanlı Senkronizasyon{% endblock %}
+{% block page_subtitle %}Her veri değişikliğinde (gelir, gider, transfer, bütçe, kumbara) F5 yapmadan anlık güncellenen 7 ilişkisel tablo{% endblock %}
+
+{% block extra_css %}
+<style>
+    @keyframes livePulseDot {
+        0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+        70% { transform: scale(1.1); box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
+        100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+    }
+    .live-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: #10b981;
+        display: inline-block;
+        animation: livePulseDot 1.8s infinite;
+    }
+    .live-dot.paused {
+        background: #94a3b8;
+        animation: none;
+    }
+    @keyframes rowHighlightFlash {
+        0% { background-color: rgba(16, 185, 129, 0.35); }
+        100% { background-color: transparent; }
+    }
+    .row-flash-new {
+        animation: rowHighlightFlash 2.2s ease-out;
+    }
+    .db-tab-btn {
+        border-radius: 10px !important;
+        font-weight: 600;
+        font-size: 0.84rem;
+        padding: 0.55rem 0.9rem;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- Live Sync Control Header -->
+<div class="panel-card mb-4">
+    <div class="panel-body d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div class="d-flex align-items-center gap-3">
+            <span class="live-dot" id="livePulseDot"></span>
+            <div>
+                <div class="fw-bold d-flex align-items-center gap-2">
+                    <span id="liveStatusText" class="text-success">CANLI SENKRONİZASYON AKTİF</span>
+                    <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25" id="dbEngineBadge">{{ db_engine_label }}</span>
+                </div>
+                <div class="small text-muted">
+                    Son Kontrol: <strong id="lastSyncTime">--:--:--</strong> •
+                    Revizyon: <code id="liveRevisionHash">--------</code> •
+                    Toplam Net Bakiye: <strong id="liveTotalBalance" class="text-primary">--</strong>
+                </div>
+            </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <button type="button" id="toggleLiveBtn" onclick="toggleLiveSync()" class="btn btn-sm btn-outline-secondary fw-semibold">
+                <i class="fa-solid fa-pause me-1"></i> Duraklat
+            </button>
+            <button type="button" onclick="fetchLiveTables(true)" class="btn btn-sm btn-primary fw-semibold">
+                <i class="fa-solid fa-arrows-rotate me-1"></i> Şimdi Senkronize Et
+            </button>
+            <a href="{% url 'dashboard' %}" target="_blank" class="btn btn-sm btn-success fw-semibold">
+                <i class="fa-solid fa-up-right-from-square me-1"></i> Yeni Sekmede İşlem Ekle (Canlı Test)
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- 7 Relational Table Selector Tabs with Real-Time Row Count Badges -->
+<div class="d-flex flex-wrap gap-2 mb-3" id="dbTableTabs">
+    <button type="button" class="btn btn-primary db-tab-btn" data-table="Transactions" onclick="selectDbTable('Transactions')">
+        <i class="fa-solid fa-arrow-right-arrow-left"></i> Transactions <span class="badge bg-white text-primary" id="cnt-Transactions">0</span>
+    </button>
+    <button type="button" class="btn btn-outline-secondary db-tab-btn" data-table="Accounts" onclick="selectDbTable('Accounts')">
+        <i class="fa-solid fa-wallet"></i> Accounts <span class="badge bg-secondary" id="cnt-Accounts">0</span>
+    </button>
+    <button type="button" class="btn btn-outline-secondary db-tab-btn" data-table="Budgets" onclick="selectDbTable('Budgets')">
+        <i class="fa-solid fa-bullseye"></i> Budgets <span class="badge bg-secondary" id="cnt-Budgets">0</span>
+    </button>
+    <button type="button" class="btn btn-outline-secondary db-tab-btn" data-table="Categories" onclick="selectDbTable('Categories')">
+        <i class="fa-solid fa-tags"></i> Categories <span class="badge bg-secondary" id="cnt-Categories">0</span>
+    </button>
+    <button type="button" class="btn btn-outline-secondary db-tab-btn" data-table="SavingsGoals" onclick="selectDbTable('SavingsGoals')">
+        <i class="fa-solid fa-piggy-bank"></i> SavingsGoals <span class="badge bg-secondary" id="cnt-SavingsGoals">0</span>
+    </button>
+    <button type="button" class="btn btn-outline-secondary db-tab-btn" data-table="RecurringTransactions" onclick="selectDbTable('RecurringTransactions')">
+        <i class="fa-solid fa-rotate"></i> RecurringTransactions <span class="badge bg-secondary" id="cnt-RecurringTransactions">0</span>
+    </button>
+    <button type="button" class="btn btn-outline-secondary db-tab-btn" data-table="Users" onclick="selectDbTable('Users')">
+        <i class="fa-solid fa-users"></i> Users <span class="badge bg-secondary" id="cnt-Users">0</span>
+    </button>
+</div>
+
+<!-- Real-Time Rendered Table Panel -->
+<div class="panel-card">
+    <div class="panel-header">
+        <div>
+            <h6 class="fw-bold mb-0">
+                <i class="fa-solid fa-table text-primary me-2"></i>
+                Tablo: <span id="activeTableName" class="text-primary">Transactions</span>
+            </h6>
+            <small class="text-muted">Diğer sekmede gelir/gider, transfer, bütçe veya kumbara değiştirdiğinizde 2 saniye içinde otomatik güncellenir</small>
+        </div>
+        <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-3 py-2" id="activeTableCountBadge">
+            Yükleniyor...
+        </span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover table-bordered mb-0 small" id="liveDataTable">
+            <thead class="table-light text-uppercase text-muted" id="liveTableHead"></thead>
+            <tbody id="liveTableBody">
+                <tr><td class="text-center py-4 text-muted">Canlı veritabanı tabloları yükleniyor...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    let activeTable = 'Transactions';
+    let lastRevisionHash = null;
+    let lastPayload = null;
+    let liveSyncEnabled = true;
+    let liveTimer = null;
+
+    function formatMoney(val, sym) {
+        const num = Number(val || 0);
+        return num.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ' + (sym || '₺');
+    }
+
+    function escapeHtml(str) {
+        return String(str === null || str === undefined ? '' : str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    function selectDbTable(tableName) {
+        activeTable = tableName;
+        document.getElementById('activeTableName').textContent = tableName;
+        document.querySelectorAll('#dbTableTabs .db-tab-btn').forEach(btn => {
+            const isSelected = btn.dataset.table === tableName;
+            btn.classList.toggle('btn-primary', isSelected);
+            btn.classList.toggle('btn-outline-secondary', !isSelected);
+            const badge = btn.querySelector('.badge');
+            if (badge) {
+                badge.className = isSelected ? 'badge bg-white text-primary' : 'badge bg-secondary';
+            }
+        });
+        if (lastPayload) {
+            renderActiveTable(lastPayload, false);
+        }
+    }
+
+    function renderActiveTable(data, highlightChange) {
+        const rows = (data.tables && data.tables[activeTable]) ? data.tables[activeTable] : [];
+        const sym = data.currency_symbol || '₺';
+        const thead = document.getElementById('liveTableHead');
+        const tbody = document.getElementById('liveTableBody');
+        document.getElementById('activeTableCountBadge').textContent = `${rows.length} Canlı Kayıt`;
+
+        if (!rows.length) {
+            thead.innerHTML = '';
+            tbody.innerHTML = '<tr><td class="text-center py-4 text-muted">Bu tabloda kayıt bulunmuyor.</td></tr>';
+            return;
+        }
+
+        const cols = Object.keys(rows[0]);
+        thead.innerHTML = '<tr>' + cols.map(c => `<th>${escapeHtml(c)}</th>`).join('') + '</tr>';
+
+        const moneyCols = new Set(['Amount', 'InitialBalance', 'CurrentBalance', 'MonthlyLimit', 'Spent', 'CurrentAmount', 'TargetAmount']);
+        tbody.innerHTML = rows.map((row, idx) => {
+            const rowClass = (highlightChange && idx === 0) ? ' class="row-flash-new"' : '';
+            const cells = cols.map(col => {
+                let val = row[col];
+                if (moneyCols.has(col)) {
+                    const cls = (col === 'Amount' && row.Type === 'Gelir') ? 'text-success fw-bold' :
+                                (col === 'Amount' && row.Type === 'Gider') ? 'text-danger fw-bold' : 'fw-bold';
+                    return `<td class="${cls}">${escapeHtml(formatMoney(val, sym))}</td>`;
+                }
+                if (col === 'UsagePct' || col === 'Percentage') {
+                    return `<td><span class="badge bg-primary bg-opacity-10 text-primary">%${escapeHtml(val)}</span></td>`;
+                }
+                if (col.endsWith('ID')) {
+                    return `<td><code>#${escapeHtml(val)}</code></td>`;
+                }
+                return `<td>${escapeHtml(val)}</td>`;
+            }).join('');
+            return `<tr${rowClass}>${cells}</tr>`;
+        }).join('');
+    }
+
+    async function fetchLiveTables(manual = false) {
+        if (!liveSyncEnabled && !manual) return;
+        try {
+            const resp = await fetch('{% url "api_live_tables" %}?t=' + Date.now(), { cache: 'no-store' });
+            if (!resp.ok) return;
+            const data = await resp.json();
+
+            document.getElementById('lastSyncTime').textContent = data.server_time;
+            document.getElementById('liveRevisionHash').textContent = data.revision_hash;
+            document.getElementById('dbEngineBadge').textContent = data.db_engine;
+            document.getElementById('liveTotalBalance').textContent = formatMoney(data.total_balance, data.currency_symbol);
+
+            Object.entries(data.counts || {}).forEach(([tbl, cnt]) => {
+                const el = document.getElementById('cnt-' + tbl);
+                if (el) el.textContent = cnt;
+            });
+
+            const changed = (lastRevisionHash !== null && lastRevisionHash !== data.revision_hash);
+            lastRevisionHash = data.revision_hash;
+            lastPayload = data;
+            renderActiveTable(data, changed);
+
+            if (changed && window.showFinanceToast) {
+                window.showFinanceToast(
+                    'Veritabanında yeni değişiklik algılandı! Tüm 7 tablo F5 gerekmeden anlık olarak güncellendi.',
+                    'success',
+                    '⚡ Canlı Tablo Senkronizasyonu'
+                );
+            }
+        } catch (err) {
+            // Silent graceful degradation if network momentarily drops
+        }
+    }
+
+    function toggleLiveSync() {
+        liveSyncEnabled = !liveSyncEnabled;
+        const btn = document.getElementById('toggleLiveBtn');
+        const dot = document.getElementById('livePulseDot');
+        const txt = document.getElementById('liveStatusText');
+        if (liveSyncEnabled) {
+            btn.innerHTML = '<i class="fa-solid fa-pause me-1"></i> Duraklat';
+            dot.classList.remove('paused');
+            txt.textContent = 'CANLI SENKRONİZASYON AKTİF';
+            txt.className = 'text-success';
+            fetchLiveTables(true);
+        } else {
+            btn.innerHTML = '<i class="fa-solid fa-play me-1"></i> Devam Et';
+            dot.classList.add('paused');
+            txt.textContent = 'SENKRONİZASYON DURAKLATILDI';
+            txt.className = 'text-muted';
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+        fetchLiveTables(true);
+        liveTimer = setInterval(() => fetchLiveTables(false), 2000);
+    });
+</script>
+{% endblock %}

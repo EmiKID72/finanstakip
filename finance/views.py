@@ -6,6 +6,7 @@ Users, Accounts, Categories, Transactions, Budgets.
 
 import calendar
 import csv
+import hashlib
 import json
 import logging
 from datetime import date, datetime, timedelta
@@ -1833,3 +1834,162 @@ def api_transactions_view(request):
             'status': 'rolled_back',
             'error': 'A database error occurred; transaction was cleanly rolled back with zero partial data persisted.',
         }, status=503)
+
+
+@login_required_custom
+def live_database_view(request):
+    """
+    Real-Time Live Database Table Inspector (/canli-veritabani/).
+    Displays all 7 relational tables with automatic 2-second live synchronization
+    so any change made in another tab updates rows & counts instantaneously without F5.
+    """
+    db_engine_raw = settings.DATABASES['default']['ENGINE']
+    db_engine_label = 'PostgreSQL (Cloud)' if 'postgresql' in db_engine_raw else 'SQLite 3 (RDBMS)'
+    context = {
+        'active_page': 'live_database',
+        'db_engine_label': db_engine_label,
+    }
+    return render(request, 'finance/live_database.html', context)
+
+
+@require_http_methods(["GET"])
+def api_live_tables_view(request):
+    """
+    Real-Time Live Database Sync Endpoint (/api/v1/live-tables/).
+    Works seamlessly on Render.com WSGI (Gunicorn) without blocking workers.
+    Supports ?meta_only=1 for ultra-lightweight cross-tab change detection.
+    """
+    user = get_current_user(request)
+    if not user:
+        return JsonResponse({'error': 'Authentication required'}, status=401)
+
+    meta_only = request.GET.get('meta_only') in ('1', 'true', 'yes')
+    db_engine_raw = settings.DATABASES['default']['ENGINE']
+    db_engine_label = 'PostgreSQL (Cloud)' if 'postgresql' in db_engine_raw else 'SQLite 3 (RDBMS)'
+
+    accounts_qs = Account.objects.filter(user=user).order_by('account_id')
+    categories_qs = Category.objects.filter(user=user).order_by('type', 'category_id')
+    txs_qs = Transaction.objects.filter(user=user).select_related('account', 'category').order_by('-transaction_id')
+    budgets_qs = Budget.objects.filter(user=user).select_related('category').order_by('-year', '-month', 'budget_id')
+    goals_qs = SavingsGoal.objects.filter(user=user).order_by('-goal_id')
+    recurring_qs = RecurringTransaction.objects.filter(user=user).select_related('account', 'category').order_by('day_of_month', 'recurring_id')
+
+    counts = {
+        'Users': User.objects.count(),
+        'Accounts': accounts_qs.count(),
+        'Categories': categories_qs.count(),
+        'Transactions': txs_qs.count(),
+        'Budgets': budgets_qs.count(),
+        'SavingsGoals': goals_qs.count(),
+        'RecurringTransactions': recurring_qs.count(),
+    }
+
+    total_balance = accounts_qs.aggregate(total=Sum('current_balance'))['total'] or Decimal('0.00')
+    tx_sum = txs_qs.aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
+    latest_tx_id = txs_qs.values_list('transaction_id', flat=True).first() or 0
+    goals_saved_sum = goals_qs.aggregate(total=Sum('current_amount'))['total'] or Decimal('0.00')
+    budget_limit_sum = budgets_qs.aggregate(total=Sum('monthly_limit'))['total'] or Decimal('0.00')
+
+    rev_source = (
+        f"{counts}|{total_balance}|{tx_sum}|{latest_tx_id}|{goals_saved_sum}|{budget_limit_sum}|"
+        f"{user.full_name}|{user.email}|{get_active_currency_symbol()}"
+    )
+    revision_hash = hashlib.sha256(rev_source.encode('utf-8')).hexdigest()[:16]
+
+    payload = {
+        'status': 'synced',
+        'db_engine': db_engine_label,
+        'currency_symbol': get_active_currency_symbol(),
+        'server_time': datetime.now().strftime('%H:%M:%S'),
+        'revision_hash': revision_hash,
+        'counts': counts,
+        'total_balance': float(total_balance),
+    }
+
+    if meta_only:
+        return JsonResponse(payload)
+
+    payload['tables'] = {
+        'Transactions': [
+            {
+                'TransactionID': t.transaction_id,
+                'TransactionDate': t.transaction_date.strftime('%d.%m.%Y'),
+                'Account': t.account.account_name,
+                'Category': t.category.category_name,
+                'Type': t.category.type_display_tr,
+                'Amount': float(t.amount),
+                'Note': t.note,
+            }
+            for t in txs_qs[:100]
+        ],
+        'Accounts': [
+            {
+                'AccountID': a.account_id,
+                'AccountName': a.account_name,
+                'AccountType': a.account_type,
+                'InitialBalance': float(a.initial_balance),
+                'CurrentBalance': float(a.current_balance),
+                'Currency': a.currency,
+            }
+            for a in accounts_qs
+        ],
+        'Budgets': [
+            {
+                'BudgetID': b.budget_id,
+                'Category': b.category.category_name,
+                'Period': f'{b.month_name_tr} {b.year}',
+                'MonthlyLimit': float(b.monthly_limit),
+                'Spent': float(b.get_status_info()['spent']),
+                'UsagePct': b.get_status_info()['percentage'],
+                'Status': b.get_status_info()['badge_text'],
+            }
+            for b in budgets_qs
+        ],
+        'Categories': [
+            {
+                'CategoryID': c.category_id,
+                'CategoryName': c.category_name,
+                'Type': c.type_display_tr,
+                'Color': c.color,
+                'Icon': c.icon,
+            }
+            for c in categories_qs
+        ],
+        'SavingsGoals': [
+            {
+                'GoalID': g.goal_id,
+                'GoalName': g.goal_name,
+                'CurrentAmount': float(g.current_amount),
+                'TargetAmount': float(g.target_amount),
+                'Percentage': g.percentage,
+                'TargetDate': g.target_date.strftime('%d.%m.%Y') if g.target_date else '-',
+            }
+            for g in goals_qs
+        ],
+        'RecurringTransactions': [
+            {
+                'RecurringID': r.recurring_id,
+                'Title': r.title,
+                'Account': r.account.account_name,
+                'Category': r.category.category_name,
+                'Amount': float(r.amount),
+                'DayOfMonth': f'Her ayın {r.day_of_month}. günü',
+                'Status': 'Aktif' if r.is_active else 'Pasif',
+            }
+            for r in recurring_qs
+        ],
+        'Users': [
+            {
+                'UserID': user.user_id,
+                'FullName': user.full_name,
+                'Email': user.email,
+                'PasswordHash': user.hash_algorithm_label,
+                'ConsentAccepted': 'Onaylandı (Opt-In)' if user.consent_accepted else 'Bekliyor',
+                'CreatedAt': user.created_at.strftime('%d.%m.%Y %H:%M'),
+            }
+        ],
+    }
+
+    response = JsonResponse(payload)
+    response['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+    return response

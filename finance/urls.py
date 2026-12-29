@@ -40,10 +40,11 @@ urlpatterns = [
     # Analytics, Reports & Relational Schema Overview
     path('raporlar/', views.reports_view, name='reports'),
 
-    # User Profile, Privacy Rights & Security Center
+    # User Profile, Privacy Rights, Live DB Inspector & Security Center
     path('profil/', views.profile_view, name='profile'),
     path('profil/verilerim-indir/', views.export_my_data_json_view, name='export_my_data_json'),
     path('profil/hesabi-sil/', views.delete_my_account_view, name='delete_my_account'),
+    path('canli-veritabani/', views.live_database_view, name='live_database'),
     path('guvenlik-merkezi/', views.security_center_view, name='security_center'),
     path('para-birimi/', views.set_currency_view, name='set_currency'),
 
@@ -52,6 +53,7 @@ urlpatterns = [
     path('api/v1/exchange-rates/', views.api_exchange_rates_view, name='api_exchange_rates'),
     path('api/v1/summary/', views.api_summary_view, name='api_summary'),
     path('api/v1/transactions/', views.api_transactions_view, name='api_transactions'),
+    path('api/v1/live-tables/', views.api_live_tables_view, name='api_live_tables'),
 
     # Savings Goals (Tasarruf Hedefleri / Birikim Kumbarası)
     path('hedefler/', views.goals_view, name='goals'),

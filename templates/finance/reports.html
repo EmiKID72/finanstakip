@@ -137,7 +137,7 @@
                         <div class="text-muted">{{ tbl.description }}</div>
                     </td>
                     <td class="text-center">
-                        <span class="badge bg-primary rounded-pill px-3 py-2">{{ tbl.record_count }} Kayıt</span>
+                        <span class="badge bg-primary rounded-pill px-3 py-2" data-live-table-count="{{ tbl.table_name }}">{{ tbl.record_count }} Kayıt</span>
                     </td>
                 </tr>
                 {% endfor %}
